@@ -254,11 +254,13 @@ TEST(memory_pool_statistics_are_consistent) {
   const mgkl::Statistics stats = mgkl::GetStatistics();
   CHECK(stats.table_name != nullptr);
   CHECK(stats.class_count > 10);
-  // Every mapped page is accounted for: live + thread cache + central + free
-  // pages can never exceed what the page heap owns.
+  CHECK(stats.live_bytes >= 0);
+  // Every page the page heap owns is either live, parked in a thread cache, free
+  // in a central list, or free in the heap. Nothing can be counted twice, so the
+  // sum of the parts may never exceed the mapped total.
   const size_t accounted = static_cast<size_t>(stats.live_bytes) + stats.thread_cache_bytes +
                            stats.central_free_bytes + stats.free_pages_bytes;
-  CHECK(accounted <= stats.mapped_bytes + stats.class_count * mgkl::kPageSize);
+  CHECK(accounted <= stats.mapped_bytes);
   CHECK(stats.released_bytes <= stats.free_pages_bytes);
 }
 
@@ -384,4 +386,52 @@ TEST(memory_pool_multithreaded_churn_keeps_contents) {
   }
   CHECK_EQ(failures.load(), 0);
   CHECK_EQ(mgkl::LiveBytes(), 0);
+}
+
+// A thread's own live-byte counter dies with its cache. Objects it handed out are
+// freed later by other threads, so the residue has to be parked globally or the
+// total drifts below zero.
+TEST(memory_pool_live_bytes_survive_the_allocating_thread) {
+  constexpr size_t kCount = 1000;
+  constexpr size_t kSize = 128;
+  std::vector<void*> blocks;
+  blocks.reserve(kCount);
+  {
+    std::thread producer([&blocks] {
+      for (size_t i = 0; i < kCount; ++i) {
+        void* ptr = mgkl::Allocate(kSize);
+        CHECK(ptr != nullptr);
+        blocks.push_back(ptr);
+      }
+    });
+    producer.join();
+  }
+  CHECK(mgkl::LiveBytes() >= static_cast<int64_t>(kCount * kSize));
+  CHECK_EQ(mgkl::GetStatistics().cache_count, 1u);
+
+  // Frees happen on a thread that never allocated these objects.
+  for (void* ptr : blocks) {
+    mgkl::Deallocate(ptr);
+  }
+  CHECK_EQ(mgkl::LiveBytes(), 0);
+}
+
+// Large objects size themselves from the page count. A 32 bit slot_size would
+// silently wrap above 4 GiB and corrupt the live-byte ledger.
+TEST(memory_pool_large_object_accounting_beyond_32_bits) {
+  constexpr size_t kRequest = size_t{5} * 1024 * 1024 * 1024;  // 5 GiB, untouched
+  const int64_t before = mgkl::LiveBytes();
+  void* ptr = mgkl::Allocate(kRequest);
+  if (ptr == nullptr) {
+    std::printf("  skipping: could not reserve %zu bytes\n", kRequest);
+    return;
+  }
+  const size_t usable = mgkl::UsableSize(ptr);
+  CHECK(usable >= kRequest);
+  CHECK(usable < kRequest + mgkl::kPageSize);
+  CHECK_EQ(mgkl::LiveBytes(), before + static_cast<int64_t>(usable));
+
+  // Above the munmap threshold, so freeing it must give the pages back.
+  mgkl::Deallocate(ptr);
+  CHECK_EQ(mgkl::LiveBytes(), before);
 }

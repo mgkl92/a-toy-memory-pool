@@ -76,19 +76,27 @@ bool PageMap::SetRange(uintptr_t start_page, size_t count, Span* span) {
 
   // Walk level by level once per page; the per-page cost is three acquire loads
   // after the first pass warms the path.
-  for (size_t i = 0; i < count; ++i) {
-    const uintptr_t page = start_page + i;
+  size_t installed = 0;
+  for (; installed < count; ++installed) {
+    const uintptr_t page = start_page + installed;
     Node* level1 = EnsureChild(root_.load(std::memory_order_relaxed), Index0(page));
     if (level1 == nullptr) {
-      return false;
+      break;
     }
     Node* leaf = EnsureChild(level1, Index1(page));
     if (leaf == nullptr) {
-      return false;
+      break;
     }
     leaf->slot[Index2(page)].store(span, std::memory_order_release);
   }
-  return true;
+  if (installed == count) {
+    return true;
+  }
+  // Node allocation failed part way. Roll back the pages that did get installed:
+  // the caller drops `span` on failure, and a stale registration would point at
+  // recycled metadata.
+  ClearRange(start_page, installed);
+  return false;
 }
 
 Span* PageMap::Get(uintptr_t page) const {

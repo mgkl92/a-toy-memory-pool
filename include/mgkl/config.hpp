@@ -47,6 +47,11 @@ inline constexpr size_t kThreadCacheBytesPerClass = 64 * 1024;
 // Hard object-count cap on top of the byte cap, so tiny classes stay bounded.
 inline constexpr size_t kMaxLengthFactor = 32;
 
+// Bytes of completely free spans a central free list may park per class before
+// handing them back to the page heap. A count based limit would pin tens of MiB
+// for classes whose spans are hundreds of pages.
+inline constexpr size_t kMaxCachedFreeSpanBytes = 64 * 1024;
+
 // Size lookup table granularity for classes above 1 KiB. The table covers
 // every size with this resolution, so custom tables must land on the grid.
 inline constexpr size_t kIndexGranularity = 128;

@@ -15,8 +15,6 @@ namespace {
 inline void* Next(void* object) { return *static_cast<void**>(object); }
 inline void SetNext(void* object, void* next) { *static_cast<void**>(object) = next; }
 
-constexpr uint32_t kMaxCachedFreeSpans = 8;
-
 }  // namespace
 
 void CentralFreeList::Init(PageMap* page_map, PageHeap* page_heap, uint16_t size_class,
@@ -26,7 +24,16 @@ void CentralFreeList::Init(PageMap* page_map, PageHeap* page_heap, uint16_t size
   size_class_ = size_class;
   slot_size_ = slot_size;
   span_pages_ = span_pages;
-  slots_per_span_ = static_cast<uint32_t>((static_cast<size_t>(span_pages) * kPageSize) / slot_size);
+  const size_t span_bytes = static_cast<size_t>(span_pages) * kPageSize;
+  slots_per_span_ = slot_size == 0 ? 0 : static_cast<uint32_t>(span_bytes / slot_size);
+  // A class whose span holds no object would make RemoveRange carve empty spans
+  // forever, so refuse to initialise instead of leaking pages at run time.
+  if (slots_per_span_ == 0) {
+    span_pages_ = 0;
+    slot_size_ = 0;
+    page_map_ = nullptr;
+    page_heap_ = nullptr;
+  }
 }
 
 void CentralFreeList::Link(Span*& list, Span* span, uint32_t& count) {
@@ -55,6 +62,17 @@ void CentralFreeList::Unlink(Span*& list, Span* span, uint32_t& count) {
   }
 }
 
+void CentralFreeList::AttachToFreeSpans(Span* span) {
+  Link(free_spans_, span, free_span_count_);
+  free_span_bytes_ += static_cast<size_t>(span->page_count) * kPageSize;
+}
+
+void CentralFreeList::DetachFromFreeSpans(Span* span) {
+  Unlink(free_spans_, span, free_span_count_);
+  const size_t bytes = static_cast<size_t>(span->page_count) * kPageSize;
+  free_span_bytes_ = free_span_bytes_ >= bytes ? free_span_bytes_ - bytes : 0;
+}
+
 Span* CentralFreeList::NewSpanLocked() {
   Span* span = page_heap_->AllocateSpan(span_pages_);
   if (span == nullptr) {
@@ -81,10 +99,9 @@ Span* CentralFreeList::NewSpanLocked() {
   return span;
 }
 
-uint32_t CentralFreeList::RemoveRange(void** head, void** tail, uint32_t count) {
+uint32_t CentralFreeList::RemoveRange(void** head, uint32_t count) {
   *head = nullptr;
-  *tail = nullptr;
-  if (count == 0 || slot_size_ == 0) {
+  if (count == 0 || !initialized()) {
     return 0;
   }
   std::lock_guard<std::mutex> lock(mutex_);
@@ -99,7 +116,7 @@ uint32_t CentralFreeList::RemoveRange(void** head, void** tail, uint32_t count) 
       // Reuse a fully free span before asking the page heap for new pages.
       if (free_spans_ != nullptr) {
         span = free_spans_;
-        Unlink(free_spans_, span, free_span_count_);
+        DetachFromFreeSpans(span);
         Link(nonempty_, span, nonempty_count_);
       } else {
         span = NewSpanLocked();
@@ -108,6 +125,13 @@ uint32_t CentralFreeList::RemoveRange(void** head, void** tail, uint32_t count) 
         }
         Link(nonempty_, span, nonempty_count_);
       }
+    }
+    if (span->free_list == nullptr) {
+      // Nothing to hand out. Either the span is empty, or its bookkeeping drifted
+      // from its chain; either way unlink it instead of spinning on a span that
+      // can never yield an object.
+      Unlink(nonempty_, span, nonempty_count_);
+      continue;
     }
 
     while (removed < count && span->free_list != nullptr) {
@@ -133,7 +157,6 @@ uint32_t CentralFreeList::RemoveRange(void** head, void** tail, uint32_t count) 
     SetNext(last, nullptr);
   }
   *head = first;
-  *tail = last;
   return removed;
 }
 
@@ -153,7 +176,7 @@ void CentralFreeList::AttachLocked(Span* span, void* head, void* tail, uint32_t 
     if (!was_empty) {
       Unlink(nonempty_, span, nonempty_count_);
     }
-    Link(free_spans_, span, free_span_count_);
+    AttachToFreeSpans(span);
     return;
   }
   if (was_empty) {
@@ -161,18 +184,16 @@ void CentralFreeList::AttachLocked(Span* span, void* head, void* tail, uint32_t 
   }
 }
 
-void CentralFreeList::InsertRange(void* head, void* tail, uint32_t count) {
-  if (head == nullptr || count == 0 || slot_size_ == 0) {
+void CentralFreeList::InsertRange(void* head, uint32_t count) {
+  if (head == nullptr || count == 0 || !initialized()) {
     return;
   }
-  // `tail` is the caller's null-terminated end marker; the walk below stops at
-  // the null, so only the head is needed here.
-  (void)tail;
   std::lock_guard<std::mutex> lock(mutex_);
 
   // Walk the chain and switch span whenever the owner changes. Objects from a
   // thread cache are usually contiguous, so this is a handful of iterations.
   void* cursor = head;
+  uint32_t remaining = count;
   while (cursor != nullptr) {
     Span* span = page_map_->Get(PageNumber(cursor));
     if (span == nullptr) {
@@ -180,18 +201,16 @@ void CentralFreeList::InsertRange(void* head, void* tail, uint32_t count) {
       break;
     }
     void* run_tail = cursor;
-    uint32_t run_count = 0;
+    uint32_t run_count = 1;
     void* next_object = Next(cursor);
-    ++run_count;
-    while (next_object != nullptr) {
-      if (page_map_->Get(PageNumber(next_object)) != span) {
-        break;
-      }
+    while (next_object != nullptr && run_count < remaining &&
+           page_map_->Get(PageNumber(next_object)) == span) {
       run_tail = next_object;
       ++run_count;
       next_object = Next(next_object);
     }
     AttachLocked(span, cursor, run_tail, run_count);
+    remaining -= run_count;
     cursor = next_object;
   }
 
@@ -199,12 +218,11 @@ void CentralFreeList::InsertRange(void* head, void* tail, uint32_t count) {
 }
 
 void CentralFreeList::TrimFreeSpansLocked() {
-  while (free_span_count_ > kMaxCachedFreeSpans) {
+  // Bounded by bytes, not by span count: a class with large spans would
+  // otherwise park tens of MiB behind eight parked spans.
+  while (free_spans_ != nullptr && free_span_bytes_ > kMaxCachedFreeSpanBytes) {
     Span* span = free_spans_;
-    if (span == nullptr) {
-      return;
-    }
-    Unlink(free_spans_, span, free_span_count_);
+    DetachFromFreeSpans(span);
     free_objects_ -= span->free_count;
     if (spans_ > 0) {
       --spans_;
@@ -217,7 +235,7 @@ void CentralFreeList::ReleaseFreeSpans() {
   std::lock_guard<std::mutex> lock(mutex_);
   while (free_spans_ != nullptr) {
     Span* span = free_spans_;
-    Unlink(free_spans_, span, free_span_count_);
+    DetachFromFreeSpans(span);
     free_objects_ -= span->free_count;
     if (spans_ > 0) {
       --spans_;

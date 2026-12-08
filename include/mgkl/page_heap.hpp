@@ -69,6 +69,7 @@ class PageHeap {
   Span* NewSpanLocked(size_t pages, uintptr_t start_page);
   void InsertFreeLocked(Span* span);
   void MaybeReleaseLocked();
+  void SweepFreeListsLocked(size_t keep);
   bool ReleaseSpanLocked(Span* span);
   void DropLocked(Span* span);
   void ClearReleasedFlag(Span* span);
@@ -83,6 +84,7 @@ class PageHeap {
   size_t free_pages_ = 0;
   size_t mapped_pages_ = 0;
   size_t released_pages_ = 0;
+  size_t sweep_free_pages_ = 0;  // free pages at the last release sweep
   size_t span_count_ = 0;
 };
 

@@ -6,7 +6,11 @@
 
 namespace mgkl {
 
-const char* Version() { return "mempool 0.1 (S3)"; }
+#ifndef MGKL_VERSION
+#define MGKL_VERSION "unknown"
+#endif
+
+const char* Version() { return "mgkl-mempool " MGKL_VERSION; }
 
 void* Allocate(size_t size) noexcept {
   internal::Pool* pool = internal::Pool::Instance();

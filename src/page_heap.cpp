@@ -104,9 +104,10 @@ Span* PageHeap::MapNewLocked(size_t pages) {
     munmap(address, pages * kPageSize);
     return nullptr;
   }
+  // SetRange rolls back on failure, so there is nothing left pointing at `span`
+  // when it goes back to the slab.
   if (!page_map_->SetRange(span->start_page, pages, span)) {
-    span_slab_->Deallocate(span);
-    --span_count_;
+    DropLocked(span);
     munmap(address, pages * kPageSize);
     return nullptr;
   }
@@ -154,7 +155,11 @@ Span* PageHeap::AllocateSpan(size_t pages) {
   const size_t run_pages = run->page_count;
   if (run_pages == pages) {
     // The run was previously released: it is registered against `run` already.
-    page_map_->SetRange(run->start_page, run->page_count, run);
+    if (!page_map_->SetRange(run->start_page, run->page_count, run)) {
+      PushFront(*ListFor(exact_lists_, large_lists_, run_pages), run);
+      free_pages_ += run_pages;
+      return nullptr;
+    }
     run->location = SpanLocation::kInUse;
     return run;
   }
@@ -170,12 +175,21 @@ Span* PageHeap::AllocateSpan(size_t pages) {
     return nullptr;
   }
 
-  // Mark the prefix in use *before* the tail joins a free list: InsertFreeLocked
-  // merges with free neighbours, so a stale kFree here would let the tail merge
+  // Register the prefix before the tail joins a free list. SetRange is all or
+  // nothing, so a failure leaves the run untouched and it can go back on its
+  // list as-is.
+  if (!page_map_->SetRange(run->start_page, pages, run)) {
+    DropLocked(tail);
+    PushFront(*ListFor(exact_lists_, large_lists_, run_pages), run);
+    free_pages_ += run_pages;
+    return nullptr;
+  }
+
+  // Mark the prefix in use *before* the tail is freed: InsertFreeLocked merges
+  // with free neighbours, so a stale kFree here would let the tail merge
   // straight back into the prefix.
   run->page_count = static_cast<uint32_t>(pages);
   run->location = SpanLocation::kInUse;
-  page_map_->SetRange(run->start_page, run->page_count, run);
   tail->location = SpanLocation::kFree;
   InsertFreeLocked(tail);
   return run;
@@ -230,7 +244,9 @@ void PageHeap::InsertFreeLocked(Span* span) {
   }
 
   // InsertFreeLocked owns the registration invariant: whatever span ends up on
-  // a free list must be registered against itself for all of its pages.
+  // a free list must be registered against itself for all of its pages. These
+  // pages were registered before, so the node walk only reuses existing nodes
+  // and cannot fail for lack of metadata.
   page_map_->SetRange(span->start_page, span->page_count, span);
   span->location = SpanLocation::kFree;
   span->free_list = nullptr;
@@ -281,12 +297,7 @@ bool PageHeap::ReleaseSpanLocked(Span* span) {
   return true;
 }
 
-void PageHeap::MaybeReleaseLocked() {
-  const size_t threshold = policy_.threshold_bytes / kPageSize;
-  if (free_pages_ <= threshold) {
-    return;
-  }
-  const size_t keep = Min(policy_.keep_bytes / kPageSize, free_pages_);
+void PageHeap::SweepFreeListsLocked(size_t keep) {
   // Release the largest runs first: one madvise covers the most pages.
   for (size_t bucket = kLargeBucketCount; bucket-- > 0;) {
     for (Span* span = large_lists_[bucket];
@@ -302,22 +313,32 @@ void PageHeap::MaybeReleaseLocked() {
   }
 }
 
+void PageHeap::MaybeReleaseLocked() {
+  const size_t threshold = policy_.threshold_bytes / kPageSize;
+  if (free_pages_ <= threshold) {
+    // Allocations are eating into the free pool; let the next crossing of the
+    // threshold trigger a sweep again.
+    if (free_pages_ < sweep_free_pages_) {
+      sweep_free_pages_ = free_pages_;
+    }
+    return;
+  }
+  // A sweep walks up to kExactLists + kLargeBucketCount lists, so running it on
+  // every free would cost more than the free itself. Amortise: sweep once, then
+  // again only after free pages have grown by an eighth of the threshold.
+  const size_t step = Max(threshold / 8, size_t{1});
+  if (sweep_free_pages_ != 0 && free_pages_ < sweep_free_pages_ + step) {
+    return;
+  }
+  sweep_free_pages_ = free_pages_;
+  SweepFreeListsLocked(Min(policy_.keep_bytes / kPageSize, free_pages_));
+}
+
 size_t PageHeap::ReleaseFreePages() {
   std::lock_guard<std::mutex> lock(mutex_);
   const size_t before = released_pages_;
-  const size_t keep = Min(policy_.keep_bytes / kPageSize, free_pages_);
-  for (size_t bucket = kLargeBucketCount; bucket-- > 0;) {
-    for (Span* span = large_lists_[bucket];
-         span != nullptr && free_pages_ - released_pages_ > keep; span = span->next) {
-      ReleaseSpanLocked(span);
-    }
-  }
-  for (size_t size = kExactLists; size-- > 1;) {
-    for (Span* span = exact_lists_[size];
-         span != nullptr && free_pages_ - released_pages_ > keep; span = span->next) {
-      ReleaseSpanLocked(span);
-    }
-  }
+  sweep_free_pages_ = free_pages_;
+  SweepFreeListsLocked(Min(policy_.keep_bytes / kPageSize, free_pages_));
   return (released_pages_ - before) * kPageSize;
 }
 

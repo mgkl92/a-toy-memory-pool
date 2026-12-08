@@ -1,64 +1,90 @@
 #include "mgkl/thread_cache.hpp"
 
-#include <pthread.h>
-
-#include <mutex>
-
 #include "pool.h"
 
 namespace mgkl {
 namespace {
 
-thread_local ThreadCache* g_cache = nullptr;
-pthread_key_t g_key;
-std::once_flag g_key_once;
-
 inline void* Next(void* object) { return *static_cast<void**>(object); }
+inline void SetNext(void* object, void* next) { *static_cast<void**>(object) = next; }
 
 // Upper bound on how many objects of `size` a thread may park for one class.
 uint32_t CacheCeiling(size_t size, uint32_t batch) {
+  if (size == 0) {
+    return batch;
+  }
   const size_t by_bytes = kThreadCacheBytesPerClass / size;
   const size_t encoded = Min(Max(by_bytes, static_cast<size_t>(batch)),
                              static_cast<size_t>(batch) * kMaxLengthFactor);
   return static_cast<uint32_t>(Max(encoded, size_t{1}));
 }
-inline void SetNext(void* object, void* next) { *static_cast<void**>(object) = next; }
 
-void CacheDestructor(void* arg) {
-  auto* cache = static_cast<ThreadCache*>(arg);
-  if (cache == nullptr) {
-    return;
+// Walks at most `want` links and null terminates the chain it returns. A `count`
+// that disagrees with the chain length is a bookkeeping bug upstream; stopping
+// at a null turns it into a shorter transfer instead of a wild pointer walk.
+void* DetachChain(void** head_of_class, uint32_t want, uint32_t* detached) {
+  void* head = *head_of_class;
+  if (head == nullptr || want == 0) {
+    *head_of_class = head;
+    *detached = 0;
+    return nullptr;
   }
-  g_cache = nullptr;
-  cache->FlushAll();
-  internal::Pool::Instance()->UnregisterCache(cache);
-  // The cache struct itself lives in the metadata slab, so it is recycled and
-  // not leaked when the thread exits.
-  internal::Pool::Instance()->cache_slab().Deallocate(cache);
+  void* tail = head;
+  uint32_t count = 1;
+  while (count < want) {
+    void* next = Next(tail);
+    if (next == nullptr) {
+      break;
+    }
+    tail = next;
+    ++count;
+  }
+  *head_of_class = Next(tail);
+  SetNext(tail, nullptr);
+  *detached = count;
+  return head;
 }
+
+// Owns the cache for the lifetime of its thread. A single thread_local with a
+// destructor replaces the old pthread_key pair: two mechanisms managing one
+// pointer left the destruction order between C++ TLS and key destructors
+// unspecified.
+struct ThreadCacheHolder {
+  ThreadCache* cache = nullptr;
+
+  ~ThreadCacheHolder() {
+    ThreadCache* dying = cache;
+    if (dying == nullptr) {
+      return;
+    }
+    cache = nullptr;
+    auto* pool = internal::Pool::Instance();
+    dying->FlushAll();
+    pool->UnregisterCache(dying);
+    dying->~ThreadCache();
+    pool->cache_slab().Deallocate(dying);
+  }
+};
+
+thread_local ThreadCacheHolder g_holder;
 
 }  // namespace
 
 ThreadCache* ThreadCache::Get() {
-  ThreadCache* cache = g_cache;
+  ThreadCache* cache = g_holder.cache;
   if (cache != nullptr) {
     return cache;
   }
-
-  std::call_once(g_key_once, [] {
-    if (pthread_key_create(&g_key, &CacheDestructor) != 0) {
-      g_key = 0;
-    }
-  });
 
   internal::Pool* pool = internal::Pool::Instance();
   if (pool == nullptr) {
     return nullptr;
   }
-  auto* fresh = static_cast<ThreadCache*>(pool->cache_slab().Allocate());
-  if (fresh == nullptr) {
+  void* storage = pool->cache_slab().Allocate();
+  if (storage == nullptr) {
     return nullptr;
   }
+  auto* fresh = ::new (storage) ThreadCache();
   const SizeClassTable* table = ActiveTable();
   for (uint16_t c = 1; c < table->count; ++c) {
     // Start at one batch and let Refill grow it towards CacheCeiling(): a
@@ -66,11 +92,12 @@ ThreadCache* ThreadCache::Get() {
     fresh->max_length_[c] = static_cast<uint32_t>(table->batch[c]);
   }
   pool->RegisterCache(fresh);
-  if (g_key != 0) {
-    pthread_setspecific(g_key, fresh);
-  }
-  g_cache = fresh;
+  g_holder.cache = fresh;
   return fresh;
+}
+
+void* ThreadCache::DetachRange(uint16_t size_class, uint32_t want, uint32_t* count) {
+  return DetachChain(&free_list_[size_class], want, count);
 }
 
 void* ThreadCache::Allocate(uint16_t size_class) {
@@ -94,10 +121,9 @@ void* ThreadCache::Refill(uint16_t size_class) {
     return nullptr;
   }
   void* head = nullptr;
-  void* tail = nullptr;
   const uint32_t want = table->batch[size_class];
-  const uint32_t got = pool->central(size_class).RemoveRange(&head, &tail, want);
-  if (got == 0) {
+  const uint32_t got = pool->central(size_class).RemoveRange(&head, want);
+  if (got == 0 || head == nullptr) {
     return nullptr;
   }
 
@@ -124,28 +150,26 @@ void ThreadCache::Deallocate(uint16_t size_class, void* object) {
 }
 
 void ThreadCache::Drain(uint16_t size_class) {
-  const SizeClassTable* table = ActiveTable();
   internal::Pool* pool = internal::Pool::Instance();
   if (pool == nullptr) {
     return;
   }
-  uint32_t count = length_[size_class] / 2;
-  if (count > table->batch[size_class]) {
-    count = table->batch[size_class];
+  // Hand back at most one batch, and never more than half of what is parked.
+  uint32_t want = length_[size_class] / 2;
+  const uint32_t batch = ActiveTable()->batch[size_class];
+  if (want > batch) {
+    want = batch;
   }
-  if (count == 0) {
+  if (want == 0) {
     return;
   }
-
-  void* head = free_list_[size_class];
-  void* tail = head;
-  for (uint32_t i = 1; i < count; ++i) {
-    tail = Next(tail);
+  uint32_t detached = 0;
+  void* head = DetachRange(size_class, want, &detached);
+  if (head == nullptr || detached == 0) {
+    return;
   }
-  free_list_[size_class] = Next(tail);
-  SetNext(tail, nullptr);
-  length_[size_class] -= count;
-  pool->central(size_class).InsertRange(head, tail, count);
+  length_[size_class] = length_[size_class] > detached ? length_[size_class] - detached : 0;
+  pool->central(size_class).InsertRange(head, detached);
 }
 
 void ThreadCache::FlushAll() {
@@ -153,20 +177,22 @@ void ThreadCache::FlushAll() {
   if (pool == nullptr) {
     return;
   }
-  for (uint16_t c = 1; c < kMaxClasses; ++c) {
-    const uint32_t count = length_[c];
-    if (count == 0) {
-      continue;
+  // Only initialised classes can own objects; iterating kMaxClasses would poke
+  // at central lists that never got an Init().
+  const uint16_t class_count = ActiveTable()->count;
+  for (uint16_t c = 1; c < class_count; ++c) {
+    // Loop until the list is empty rather than trusting length_: a drifted
+    // counter must not leave objects stranded or the walk run off the end.
+    while (free_list_[c] != nullptr) {
+      uint32_t detached = 0;
+      void* head = DetachRange(c, length_[c] > 0 ? length_[c] : 1, &detached);
+      if (head == nullptr || detached == 0) {
+        break;
+      }
+      length_[c] = length_[c] > detached ? length_[c] - detached : 0;
+      pool->central(c).InsertRange(head, detached);
     }
-    void* head = free_list_[c];
-    void* tail = head;
-    for (uint32_t i = 1; i < count; ++i) {
-      tail = Next(tail);
-    }
-    free_list_[c] = nullptr;
     length_[c] = 0;
-    SetNext(tail, nullptr);
-    pool->central(c).InsertRange(head, tail, count);
   }
 }
 

@@ -25,7 +25,9 @@ struct Span {
 
   uintptr_t start_page = 0;  // first page number, not an address
   uint32_t page_count = 0;
-  uint32_t slot_size = 0;    // bytes per object; for large spans, page_count * page size
+  // Bytes per object. Large spans keep this at 0 and size themselves from
+  // page_count: a single allocation may well exceed 4 GiB.
+  uint32_t slot_size = 0;
   uint32_t slots = 0;        // objects carved out of this span
   uint32_t free_count = 0;   // objects currently on free_list
   uint32_t tail_waste = 0;   // bytes at the end of the span that fit no object
@@ -33,10 +35,6 @@ struct Span {
   uint16_t size_class = 0;   // 0 == large object
   uint16_t flags = 0;
   SpanLocation location = SpanLocation::kFree;
-
-  // Objects that stay on the span's free list are tracked here so InsertRange
-  // can treat the list as intrusive without a length.
-  uint32_t in_span_free() const { return free_count; }
 };
 
 static_assert(sizeof(Span) <= 96, "Span should stay cache friendly");

@@ -17,6 +17,12 @@
 namespace mgkl {
 namespace internal {
 
+// Lock order, taken from the outside in and never the other way around:
+//   registry_mutex_ -> central_[c].mutex_ -> page_heap_.mutex_
+//   -> page_map_.mutex_ -> metadata slab mutex.
+// PageHeap and MetadataSlab never call back into the pool, so one direction is
+// enough to rule out cycles.
+//
 // PageMap nodes are 3 levels of 2^12 pointer slots.
 inline constexpr size_t kPageMapNodeBytes = (size_t{1} << PageMap::kBits) * sizeof(void*);
 
@@ -47,6 +53,10 @@ class Pool {
  private:
   Pool();
 
+  // Returns an object straight to its central list. Used when a thread cannot
+  // get a cache: freeing must never fail, whatever the metadata slab does.
+  void FreeToCentral(void* ptr, uint16_t size_class);
+
   MetadataSlab node_slab_;
   MetadataSlab span_slab_;
   MetadataSlab cache_slab_;
@@ -57,6 +67,10 @@ class Pool {
   std::mutex registry_mutex_;
   ThreadCache* caches_ = nullptr;
   size_t cache_count_ = 0;
+  // Live bytes of caches that are gone. A thread's counter dies with its cache,
+  // but the objects it handed out survive: parking the residue here keeps the
+  // total at zero when other threads free them.
+  std::atomic<int64_t> retired_live_bytes_{0};
 };
 
 // Largest usable size stored in a span; also the accounting unit for live bytes.
