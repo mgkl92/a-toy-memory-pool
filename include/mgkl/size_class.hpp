@@ -52,6 +52,12 @@ const SizeClassTable* ActiveTable();
 // Class of a request; returns kLargeClass (0) when the request must take the
 // large-object path. Hot path: one acquire load plus one byte load.
 inline uint16_t SizeClassOf(size_t size) {
+  // The index table only covers [0, kMaxSmallSize]; anything larger is a large
+  // object by definition, and indexing past the table would read garbage and
+  // hand a bogus class index to the central free list.
+  if (size > kMaxSmallSize) {
+    return static_cast<uint16_t>(kLargeClass);
+  }
   const SizeClassTable* table = ActiveTable();
   const size_t index =
       size <= kIndexSmallMax
