@@ -3,13 +3,13 @@
 #include <thread>
 #include <vector>
 
-#include "mgkl/arena.hpp"
+#include "mgkl/metadata_slab.hpp"
 #include "mgkl/span.hpp"
 #include "test_util.hpp"
 
 namespace {
 
-// PageMap needs an arena whose object size equals sizeof(Node). Node is private,
+// PageMap needs an slab whose object size equals sizeof(Node). Node is private,
 // so derive the size from the public layout: 3 levels of 2^12 pointer slots.
 size_t NodeBytes() {
   return (size_t{1} << mgkl::PageMap::kBits) * sizeof(void*);
@@ -18,8 +18,8 @@ size_t NodeBytes() {
 }  // namespace
 
 TEST(page_map_single_page_roundtrip) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
 
   mgkl::Span span;
   CHECK(map.Get(100) == nullptr);
@@ -33,8 +33,8 @@ TEST(page_map_single_page_roundtrip) {
 }
 
 TEST(page_map_range_covers_every_page) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
 
   mgkl::Span span;
   const uintptr_t start = 12345;
@@ -48,8 +48,8 @@ TEST(page_map_range_covers_every_page) {
 }
 
 TEST(page_map_crosses_radix_boundaries) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
 
   // One page at each level boundary must land in the right leaf. The values are
   // distinct on purpose: registering the same page twice would just overwrite.
@@ -80,8 +80,8 @@ TEST(page_map_crosses_radix_boundaries) {
 }
 
 TEST(page_map_rejects_out_of_range_and_empty) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
 
   mgkl::Span span;
   CHECK(!map.SetRange(0, 0, &span));
@@ -95,8 +95,8 @@ TEST(page_map_rejects_out_of_range_and_empty) {
 }
 
 TEST(page_map_clear_is_idempotent) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
 
   mgkl::Span span;
   CHECK(map.SetRange(500, 4, &span));
@@ -108,8 +108,8 @@ TEST(page_map_clear_is_idempotent) {
 }
 
 TEST(page_map_concurrent_disjoint_ranges) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
 
   constexpr int kThreads = 4;
   constexpr int kSpansPerThread = 32;
@@ -146,8 +146,8 @@ TEST(page_map_concurrent_disjoint_ranges) {
 }
 
 TEST(page_map_node_bytes_accounting) {
-  mgkl::Arena arena("pagemap-nodes", NodeBytes());
-  mgkl::PageMap map(&arena);
+  mgkl::MetadataSlab slab("pagemap-nodes", NodeBytes());
+  mgkl::PageMap map(&slab);
   CHECK_EQ(map.bytes_mapped(), 0u);
 
   mgkl::Span span;

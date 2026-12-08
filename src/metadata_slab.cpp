@@ -1,4 +1,4 @@
-#include "mgkl/arena.hpp"
+#include "mgkl/metadata_slab.hpp"
 
 #include <sys/mman.h>
 
@@ -14,13 +14,13 @@ constexpr size_t kMinSlabBytes = 64 * 1024;
 
 }  // namespace
 
-struct Arena::Slab {
+struct MetadataSlab::Slab {
   void* base;
   size_t bytes;
   Slab* next;
 };
 
-Arena::Arena(const char* name, size_t object_size)
+MetadataSlab::MetadataSlab(const char* name, size_t object_size)
     : name_(name),
       object_size_(Max(object_size, sizeof(void*))),
       objects_per_slab_(0) {
@@ -28,7 +28,7 @@ Arena::Arena(const char* name, size_t object_size)
   objects_per_slab_ = Max(size_t{1}, minimum / object_size_);
 }
 
-Arena::~Arena() {
+MetadataSlab::~MetadataSlab() {
   Slab* slab = slabs_;
   while (slab != nullptr) {
     Slab* next = slab->next;
@@ -38,7 +38,7 @@ Arena::~Arena() {
   slabs_ = nullptr;
 }
 
-void* Arena::Allocate() {
+void* MetadataSlab::Allocate() {
   void* object = nullptr;
   {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -68,12 +68,12 @@ void* Arena::Allocate() {
     free_list_ = *static_cast<void**>(object);
     ++objects_in_use_;
   }
-  // Zeroed so callers never observe arena reuse leftovers.
+  // Zeroed so callers never observe slab reuse leftovers.
   std::memset(object, 0, object_size_);
   return object;
 }
 
-void Arena::Deallocate(void* object) {
+void MetadataSlab::Deallocate(void* object) {
   if (object == nullptr) {
     return;
   }
@@ -83,12 +83,12 @@ void Arena::Deallocate(void* object) {
   --objects_in_use_;
 }
 
-size_t Arena::bytes_mapped() const {
+size_t MetadataSlab::bytes_mapped() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return bytes_mapped_;
 }
 
-size_t Arena::objects_in_use() const {
+size_t MetadataSlab::objects_in_use() const {
   std::lock_guard<std::mutex> lock(mutex_);
   return objects_in_use_;
 }

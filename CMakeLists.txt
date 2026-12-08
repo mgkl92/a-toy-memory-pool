@@ -16,7 +16,7 @@ option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
 # exceptions from its internals, metadata only from mmap.
 add_library(MemoryPool STATIC
   src/size_class.cpp
-  src/arena.cpp
+  src/metadata_slab.cpp
   src/page_map.cpp
 )
 target_include_directories(MemoryPool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -27,7 +27,7 @@ if(MEMPOOL_BUILD_TESTS)
   add_executable(mempool_tests
     tests/test_main.cpp
     tests/test_size_class.cpp
-    tests/test_arena.cpp
+    tests/test_metadata_slab.cpp
     tests/test_page_map.cpp
   )
   target_link_libraries(mempool_tests PRIVATE MemoryPool)

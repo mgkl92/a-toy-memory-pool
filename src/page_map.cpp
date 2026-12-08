@@ -2,7 +2,7 @@
 
 #include <cstdio>
 
-#include "mgkl/arena.hpp"
+#include "mgkl/metadata_slab.hpp"
 #include "mgkl/span.hpp"
 
 namespace mgkl {
@@ -20,11 +20,11 @@ inline size_t Index2(uintptr_t page) { return static_cast<size_t>(page & kIndexM
 
 }  // namespace
 
-PageMap::PageMap(Arena* node_arena) : arena_(node_arena) {
+PageMap::PageMap(MetadataSlab* node_slab) : slab_(node_slab) {
   static_assert(sizeof(Node) == kArity * sizeof(void*), "PageMap nodes must be slot arrays");
-  // The arena hands out whole objects, so it must be at least node sized. Failing
+  // The slab hands out whole objects, so it must be at least node sized. Failing
   // loudly here is better than aliasing two nodes onto one block.
-  usable_ = node_arena != nullptr && node_arena->object_size() >= sizeof(Node);
+  usable_ = node_slab != nullptr && node_slab->object_size() >= sizeof(Node);
 }
 
 bool PageMap::InRange(uintptr_t page) { return page < MaxPages(); }
@@ -37,7 +37,7 @@ PageMap::Node* PageMap::EnsureRoot() {
   std::lock_guard<std::mutex> lock(mutex_);
   root = root_.load(std::memory_order_relaxed);
   if (root == nullptr) {
-    root = static_cast<Node*>(arena_->Allocate());
+    root = static_cast<Node*>(slab_->Allocate());
     if (root == nullptr) {
       return nullptr;
     }
@@ -55,7 +55,7 @@ PageMap::Node* PageMap::EnsureChild(Node* parent, size_t index) {
   std::lock_guard<std::mutex> lock(mutex_);
   child = static_cast<Node*>(parent->slot[index].load(std::memory_order_relaxed));
   if (child == nullptr) {
-    child = static_cast<Node*>(arena_->Allocate());
+    child = static_cast<Node*>(slab_->Allocate());
     if (child == nullptr) {
       return nullptr;
     }

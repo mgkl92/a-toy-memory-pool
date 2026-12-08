@@ -18,7 +18,7 @@
 
 namespace mgkl {
 
-class Arena;
+class MetadataSlab;
 struct Span;
 
 class PageMap {
@@ -28,7 +28,7 @@ class PageMap {
   static constexpr int kLevels = 3;
   static constexpr int kCoveredBits = kBits * kLevels;  // 36
 
-  explicit PageMap(Arena* node_arena);
+  explicit PageMap(MetadataSlab* node_slab);
 
   PageMap(const PageMap&) = delete;
   PageMap& operator=(const PageMap&) = delete;
@@ -57,11 +57,11 @@ class PageMap {
   Node* EnsureChild(Node* parent, size_t index);
   static bool InRange(uintptr_t page);
 
-  Arena* arena_;
+  MetadataSlab* slab_;
   std::atomic<Node*> root_{nullptr};
   mutable std::mutex mutex_;
   size_t node_count_ = 0;
-  bool usable_ = true;  // false when the arena cannot supply Node-sized blocks
+  bool usable_ = true;  // false when the slab cannot supply Node-sized blocks
 };
 
 }  // namespace mgkl
