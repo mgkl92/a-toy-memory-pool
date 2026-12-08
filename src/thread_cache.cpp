@@ -14,6 +14,14 @@ pthread_key_t g_key;
 std::once_flag g_key_once;
 
 inline void* Next(void* object) { return *static_cast<void**>(object); }
+
+// Upper bound on how many objects of `size` a thread may park for one class.
+uint32_t CacheCeiling(size_t size, uint32_t batch) {
+  const size_t by_bytes = kThreadCacheBytesPerClass / size;
+  const size_t encoded = Min(Max(by_bytes, static_cast<size_t>(batch)),
+                             static_cast<size_t>(batch) * kMaxLengthFactor);
+  return static_cast<uint32_t>(Max(encoded, size_t{1}));
+}
 inline void SetNext(void* object, void* next) { *static_cast<void**>(object) = next; }
 
 void CacheDestructor(void* arg) {
@@ -53,7 +61,9 @@ ThreadCache* ThreadCache::Get() {
   }
   const SizeClassTable* table = ActiveTable();
   for (uint16_t c = 1; c < table->count; ++c) {
-    fresh->max_length_[c] = static_cast<uint32_t>(table->batch[c]) * 2;
+    // Start at one batch and let Refill grow it towards CacheCeiling(): a
+    // thread that never drains never grows the cache.
+    fresh->max_length_[c] = static_cast<uint32_t>(table->batch[c]);
   }
   pool->RegisterCache(fresh);
   if (g_key != 0) {
@@ -92,9 +102,9 @@ void* ThreadCache::Refill(uint16_t size_class) {
   }
 
   // Grow the cache cap slowly: a thread that keeps asking for this class gets a
-  // deeper cache, but it never holds more than eight batches.
+  // deeper cache, up to the per-class byte ceiling.
   uint32_t& cap = max_length_[size_class];
-  const uint32_t ceiling = want * 8;
+  const uint32_t ceiling = CacheCeiling(table->sizes[size_class], want);
   if (cap < ceiling) {
     const uint32_t grown = cap + cap / 4 + 1;
     cap = grown > ceiling ? ceiling : grown;

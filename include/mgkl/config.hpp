@@ -39,6 +39,14 @@ inline constexpr size_t kTransferBytes = 64 * 1024;
 inline constexpr size_t kMinTransferObjects = 2;
 inline constexpr size_t kMaxTransferObjects = 32;
 
+// Per-thread, per-class cache ceiling. A thread only grows a class cache when
+// it actually drains, and never past this many bytes: with whole-batch frees
+// (the batch workload) a small ceiling turns every free into a locked trip to
+// the central list, which cost 52 ns/op against 4.6 ns/op with 64 KiB.
+inline constexpr size_t kThreadCacheBytesPerClass = 64 * 1024;
+// Hard object-count cap on top of the byte cap, so tiny classes stay bounded.
+inline constexpr size_t kMaxLengthFactor = 32;
+
 // Size lookup table granularity for classes above 1 KiB. The table covers
 // every size with this resolution, so custom tables must land on the grid.
 inline constexpr size_t kIndexGranularity = 128;
