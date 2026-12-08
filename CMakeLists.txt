@@ -25,7 +25,10 @@ add_library(MemoryPool STATIC
   src/memory_pool.cpp
 )
 target_include_directories(MemoryPool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_compile_options(MemoryPool PRIVATE -Wall -Wextra)
+target_compile_definitions(MemoryPool PRIVATE MGKL_VERSION="${PROJECT_VERSION}")
+# The library builds clean under the strict set, so keep it that way.
+target_compile_options(MemoryPool PRIVATE
+  -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
 
 if(MEMPOOL_BUILD_TESTS)
   enable_testing()
@@ -38,7 +41,7 @@ if(MEMPOOL_BUILD_TESTS)
     tests/test_memory_pool.cpp
   )
   target_link_libraries(mempool_tests PRIVATE MemoryPool)
-  target_compile_options(mempool_tests PRIVATE -Wall -Wextra)
+  target_compile_options(mempool_tests PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
   find_package(Threads REQUIRED)
   target_link_libraries(mempool_tests PRIVATE Threads::Threads)
   add_test(NAME mempool_tests COMMAND mempool_tests)
