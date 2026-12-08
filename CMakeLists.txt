@@ -18,6 +18,7 @@ add_library(MemoryPool STATIC
   src/size_class.cpp
   src/metadata_slab.cpp
   src/page_map.cpp
+  src/page_heap.cpp
 )
 target_include_directories(MemoryPool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(MemoryPool PRIVATE -Wall -Wextra)
@@ -29,6 +30,7 @@ if(MEMPOOL_BUILD_TESTS)
     tests/test_size_class.cpp
     tests/test_metadata_slab.cpp
     tests/test_page_map.cpp
+    tests/test_page_heap.cpp
   )
   target_link_libraries(mempool_tests PRIVATE MemoryPool)
   target_compile_options(mempool_tests PRIVATE -Wall -Wextra)

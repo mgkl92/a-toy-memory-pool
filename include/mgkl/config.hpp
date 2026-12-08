@@ -44,6 +44,29 @@ inline constexpr size_t kMaxTransferObjects = 32;
 inline constexpr size_t kIndexGranularity = 128;
 inline constexpr size_t kIndexSmallMax = 1024;
 
+// Page heap policy. Fixed at construction (init time), not mutable while the
+// heap is live: changing the release policy mid-flight would let a release run
+// race with an allocation decision.
+inline constexpr size_t kMaxExactFreePages = 128;
+inline constexpr int kMinLargeBucketShift = 7;  // 128 pages
+inline constexpr size_t kLargeBucketCount = 16;
+inline constexpr size_t kDefaultReleaseThresholdBytes = 64 * 1024 * 1024;
+inline constexpr size_t kDefaultKeepFreeBytes = 4 * 1024 * 1024;
+inline constexpr size_t kDefaultMunmapBytes = 4 * 1024 * 1024;
+// Absolute cap on a single run: 2^25 pages is 512 GiB with 16 KiB pages.
+inline constexpr size_t kMaxSpanPagesAbsolute = size_t{1} << 25;
+
+// Span flags.
+inline constexpr uint16_t kSpanFlagReleased = 1u << 0;
+inline constexpr uint16_t kSpanFlagSampled = 1u << 1;
+
+inline uintptr_t PageNumber(const void* address) {
+  return reinterpret_cast<uintptr_t>(address) >> kPageShift;
+}
+inline void* PageAddress(uintptr_t page) {
+  return reinterpret_cast<void*>(page << kPageShift);
+}
+
 constexpr int LgFloor(size_t n) {
   int lg = 0;
   while (n > 1) {
