@@ -1,17 +1,38 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.16)
 
-project(MemoryPool LANGUAGES CXX)
+project(MemoryPool VERSION 0.2.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 11)
-set(CMAKE_CXX_STANDARD_REQUIRED True)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-include_directories(include)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
 
-add_library(${PROJECT_NAME} STATIC
-  src/ThreadCache.cpp
-  src/CentralCache.cpp
-  src/PageCache.cpp
+option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
+
+# The library is deliberately dependency free: no third-party code, no
+# exceptions from its internals, metadata only from mmap.
+add_library(MemoryPool STATIC
+  src/size_class.cpp
+  src/arena.cpp
+  src/page_map.cpp
 )
+target_include_directories(MemoryPool PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(MemoryPool PRIVATE -Wall -Wextra)
 
-find_package(Threads REQUIRED)
-target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+if(MEMPOOL_BUILD_TESTS)
+  enable_testing()
+  add_executable(mempool_tests
+    tests/test_main.cpp
+    tests/test_size_class.cpp
+    tests/test_arena.cpp
+    tests/test_page_map.cpp
+  )
+  target_link_libraries(mempool_tests PRIVATE MemoryPool)
+  target_compile_options(mempool_tests PRIVATE -Wall -Wextra)
+  find_package(Threads REQUIRED)
+  target_link_libraries(mempool_tests PRIVATE Threads::Threads)
+  add_test(NAME mempool_tests COMMAND mempool_tests)
+endif()
