@@ -15,10 +15,9 @@ namespace mgkl {
 
         size_t index = SizeClass::getIndex(size);
 
-        --freeListSize_[index];
-
         if (void * p = freeList_[index]) {
             freeList_[index] = *reinterpret_cast<void **>(p);
+            --freeListSize_[index];
             return p;
         }
 
@@ -65,7 +64,9 @@ namespace mgkl {
             cur = *reinterpret_cast<void **>(cur);
         }
 
-        freeListSize_[index] += batchNum;
+        if (batchNum > 0) {
+            freeListSize_[index] += batchNum - 1;
+        }
 
         return res;
     }
