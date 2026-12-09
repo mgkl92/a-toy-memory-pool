@@ -8,6 +8,23 @@
 
 namespace mgkl {
     static const size_t SPAN_PAGES = 8;
+    static const size_t TRANSFER_BYTES = 64 * 1024;
+    static const size_t MIN_TRANSFER_OBJECTS = 2;
+    static const size_t MAX_TRANSFER_OBJECTS = 32;
+
+    static size_t transferCount(size_t size) {
+        size_t count = TRANSFER_BYTES / size;
+
+        if (count < MIN_TRANSFER_OBJECTS) {
+            return MIN_TRANSFER_OBJECTS;
+        }
+
+        if (count > MAX_TRANSFER_OBJECTS) {
+            return MAX_TRANSFER_OBJECTS;
+        }
+
+        return count;
+    }
 
     void * CentralCache::fetchRange(size_t index) {
         if (index >= FREE_LIST_SIZE) {
@@ -19,11 +36,11 @@ namespace mgkl {
         }
 
         void * res = nullptr;
+        const size_t size = (index + 1) * ALIGNMENT;
         try {
             res = centralFreeList_[index].load(std::memory_order_relaxed);
 
             if (!res) {
-                size_t size = (index + 1) * ALIGNMENT;
                 res = fetchFromPageCache(size);
 
                 if (!res) {
@@ -41,18 +58,27 @@ namespace mgkl {
                         *reinterpret_cast<void **>(cur) = next;
                     }
                     *reinterpret_cast<void **>(start + (blockNum - 1) * size) = nullptr;
-
-                    void * next = *reinterpret_cast<void **>(res);
-                    *reinterpret_cast<void **>(res) = nullptr;
-
-                    centralFreeList_[index].store(next, std::memory_order_release);
                 }
-            } else {
-                void * next = *reinterpret_cast<void **>(res);
-                *reinterpret_cast<void **>(res) = nullptr;
-
-                centralFreeList_[index].store(next, std::memory_order_release);
             }
+
+            size_t batch = transferCount(size);
+            void * tail = res;
+            size_t taken = 1;
+
+            while (taken < batch) {
+                void * next = *reinterpret_cast<void **>(tail);
+                if (next == nullptr) {
+                    break;
+                }
+
+                tail = next;
+                ++taken;
+            }
+
+            void * rest = *reinterpret_cast<void **>(tail);
+            *reinterpret_cast<void **>(tail) = nullptr;
+
+            centralFreeList_[index].store(rest, std::memory_order_release);
         } catch (...) {
             locks_[index].clear(std::memory_order_release);
             throw;

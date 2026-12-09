@@ -34,4 +34,11 @@ if(MEMPOOL_BUILD_TESTS)
   )
   target_link_libraries(thread_cache_tests PRIVATE Threads::Threads)
   add_test(NAME thread_cache_tests COMMAND thread_cache_tests)
+
+  add_executable(central_cache_tests
+    tests/test_main.cpp
+    tests/test_central_cache.cpp
+  )
+  target_link_libraries(central_cache_tests PRIVATE ${PROJECT_NAME})
+  add_test(NAME central_cache_tests COMMAND central_cache_tests)
 endif()
