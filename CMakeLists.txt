@@ -15,3 +15,15 @@ add_library(${PROJECT_NAME} STATIC
 
 find_package(Threads REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+
+option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
+
+if(MEMPOOL_BUILD_TESTS)
+  enable_testing()
+  add_executable(mempool_tests
+    tests/test_main.cpp
+    tests/test_page_cache.cpp
+  )
+  target_link_libraries(mempool_tests PRIVATE ${PROJECT_NAME})
+  add_test(NAME mempool_tests COMMAND mempool_tests)
+endif()

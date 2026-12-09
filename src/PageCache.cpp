@@ -27,6 +27,8 @@ namespace mgkl {
                 newSpan->next = list;
                 list = newSpan;
 
+                spanMap_[newSpan->pageAddr] = newSpan;
+
                 span->numPages = numPages;
             }
 
