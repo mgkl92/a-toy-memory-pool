@@ -45,13 +45,13 @@ namespace mgkl {
                     void * next = *reinterpret_cast<void **>(res);
                     *reinterpret_cast<void **>(res) = nullptr;
 
-                    centralFreeList_[index].store(next, std::memory_order_acquire);
+                    centralFreeList_[index].store(next, std::memory_order_release);
                 }
             } else {
                 void * next = *reinterpret_cast<void **>(res);
                 *reinterpret_cast<void **>(res) = nullptr;
 
-                centralFreeList_[index].store(next, std::memory_order_acquire);
+                centralFreeList_[index].store(next, std::memory_order_release);
             }
         } catch (...) {
             locks_[index].clear(std::memory_order_release);
