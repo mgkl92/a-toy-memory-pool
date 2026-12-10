@@ -73,36 +73,45 @@ namespace mgkl {
 
     void ThreadCache::returnToCentralCache(void * start, size_t size) {
         size_t index = SizeClass::getIndex(size);
-        size_t alingedSize = SizeClass::ceil(size);
 
         size_t batchNum = freeListSize_[index];
 
-        if (batchNum <= 1) {
+        if (start == nullptr || batchNum <= 1) {
             return;
         }
 
         size_t keepNum = std::max(batchNum / 4, size_t(1));
-        size_t returnNum = batchNum - keepNum;
 
-        char * cur = static_cast<char *>(start);
-        char * splitNode = cur;
-        for (size_t i = 0; i < keepNum; ++i) {
-            splitNode = reinterpret_cast<char *>(*reinterpret_cast<void **>(splitNode));
-            if (splitNode == nullptr) {
-                returnNum = batchNum - (i + 1);
+        char * splitNode = static_cast<char *>(start);
+        for (size_t i = 1; i < keepNum; ++i) {
+            void * next = *reinterpret_cast<void **>(splitNode);
+            if (next == nullptr) {
+                return;
+            }
+            splitNode = static_cast<char *>(next);
+        }
+
+        void * nextNode = *reinterpret_cast<void **>(splitNode);
+        if (nextNode == nullptr) {
+            return;
+        }
+
+        *reinterpret_cast<void **>(splitNode) = nullptr;
+        freeListSize_[index] = keepNum;
+
+        void * tail = nextNode;
+        size_t count = 1;
+
+        while (true) {
+            void * next = *reinterpret_cast<void **>(tail);
+            if (next == nullptr) {
                 break;
             }
+
+            tail = next;
+            ++count;
         }
 
-        if (splitNode != nullptr) {
-            void * nextNode = *reinterpret_cast<void **>(splitNode);
-            *reinterpret_cast<void **>(splitNode) = nullptr;
-
-            freeListSize_[index] = keepNum;
-
-            if (returnNum > 0 && nextNode != nullptr) {
-                CentralCache::getInstance().returnRange(nextNode, returnNum * alingedSize, index);
-            }
-        }
+        CentralCache::getInstance().returnRange(nextNode, tail, count, index);
     }
 } // namespace mgkl

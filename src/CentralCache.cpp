@@ -89,8 +89,8 @@ namespace mgkl {
         return res;
     }
 
-    void CentralCache::returnRange(void * start, size_t size, size_t index) {
-        if (!start || index >= FREE_LIST_SIZE) {
+    void CentralCache::returnRange(void * head, void * tail, size_t count, size_t index) {
+        if (!head || !tail || count == 0 || index >= FREE_LIST_SIZE) {
             return;
         }
 
@@ -99,17 +99,9 @@ namespace mgkl {
         }
 
         try {
-            void * end = start;
-            size_t count = 1;
-
-            while (*reinterpret_cast<void **>(end) != nullptr && count < size) {
-                end = *reinterpret_cast<void **>(end);
-                ++count;
-            }
-
             void * cur = centralFreeList_[index].load(std::memory_order_relaxed);
-            *reinterpret_cast<void **>(end) = cur;
-            centralFreeList_[index].store(start, std::memory_order_release);
+            *reinterpret_cast<void **>(tail) = cur;
+            centralFreeList_[index].store(head, std::memory_order_release);
         } catch (...) {
             locks_[index].clear(std::memory_order_release);
             throw;

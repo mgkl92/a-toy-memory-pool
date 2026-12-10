@@ -13,7 +13,7 @@ namespace mgkl {
         }
 
         void * fetchRange(size_t index);
-        void returnRange(void * start, size_t size, size_t bytes);
+        void returnRange(void * head, void * tail, size_t count, size_t index);
 
     private:
         CentralCache() {
