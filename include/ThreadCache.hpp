@@ -14,6 +14,8 @@ namespace mgkl {
 
         void deallocate(void * p, size_t size);
 
+        ~ThreadCache();
+
     private:
         ThreadCache() {
             freeList_.fill(nullptr);

@@ -24,6 +24,34 @@ namespace mgkl {
         return fetchFromCentralCache(index);
     }
 
+    ThreadCache::~ThreadCache() {
+        for (size_t index = 0; index < FREE_LIST_SIZE; ++index) {
+            void * head = freeList_[index];
+
+            if (head == nullptr) {
+                continue;
+            }
+
+            void * tail = head;
+            size_t count = 1;
+
+            while (true) {
+                void * next = *reinterpret_cast<void **>(tail);
+                if (next == nullptr) {
+                    break;
+                }
+
+                tail = next;
+                ++count;
+            }
+
+            CentralCache::getInstance().returnRange(head, tail, count, index);
+
+            freeList_[index] = nullptr;
+            freeListSize_[index] = 0;
+        }
+    }
+
     void ThreadCache::deallocate(void * p, size_t size) {
         if (size > MAX_BYTES) {
             free(p);

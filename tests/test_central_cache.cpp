@@ -1,6 +1,9 @@
 #include "test_util.hpp"
 
 #include "CentralCache.hpp"
+#include "ThreadCache.hpp"
+
+#include <thread>
 
 namespace {
 
@@ -94,6 +97,35 @@ TEST(central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
 
     void * got = central.fetchRange(index_b);
     CHECK(got == batch);
+}
+
+TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
+    using namespace mgkl;
+
+    const size_t index_b = SizeClass::getIndex(8200);
+    void * first = nullptr;
+
+    std::thread worker([&first] {
+        ThreadCache * cache = ThreadCache::getInstance();
+        void * blocks[4];
+
+        for (void *& block : blocks) {
+            block = cache->allocate(8192);
+        }
+
+        first = blocks[0];
+
+        for (void * block : blocks) {
+            cache->deallocate(block, 8192);
+        }
+    });
+
+    worker.join();
+
+    CHECK(first != nullptr);
+
+    void * got = CentralCache::getInstance().fetchRange(index_b);
+    CHECK(got == first);
 }
 
 TEST(central_cache_refill_returns_a_batch) {

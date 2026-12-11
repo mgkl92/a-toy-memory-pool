@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <mutex>
+#include <thread>
 
 #include "CentralCache.hpp"
 
@@ -16,6 +17,7 @@ const size_t kFakeBlocks = 128;
 
 alignas(8) unsigned char g_storage[kFakeBlocks * 64];
 size_t g_refill_batch = 1;
+size_t g_next_block = 0;
 bool g_fail_refill = false;
 size_t g_return_count = 0;
 size_t g_return_actual = 0;
@@ -51,14 +53,20 @@ void * CentralCache::fetchRange(size_t) {
         return nullptr;
     }
 
-    const size_t batch = g_refill_batch > kFakeBlocks ? kFakeBlocks : g_refill_batch;
+    const size_t batch = g_refill_batch;
 
-    for (size_t i = 0; i < batch; ++i) {
-        void * next = i + 1 < batch ? blockAt(i + 1) : nullptr;
-        *reinterpret_cast<void **>(blockAt(i)) = next;
+    if (batch == 0 || g_next_block + batch > kFakeBlocks) {
+        return nullptr;
     }
 
-    return blockAt(0);
+    for (size_t i = 0; i < batch; ++i) {
+        void * next = i + 1 < batch ? blockAt(g_next_block + i + 1) : nullptr;
+        *reinterpret_cast<void **>(blockAt(g_next_block + i)) = next;
+    }
+
+    void * head = blockAt(g_next_block);
+    g_next_block += batch;
+    return head;
 }
 
 void CentralCache::returnRange(void * head, void * tail, size_t count, size_t) {
@@ -90,6 +98,34 @@ TEST(thread_cache_failed_refill_keeps_the_count_at_zero) {
 
     CHECK(second == nullptr);
     CHECK_EQ(static_cast<long long>(cache->freeListSize_[0]), 0);
+}
+
+TEST(thread_cache_flushes_cached_objects_on_thread_exit) {
+    using namespace mgkl;
+
+    g_refill_batch = 8;
+    g_return_count = 0;
+    g_return_actual = 0;
+
+    std::thread worker([] {
+        ThreadCache * cache = ThreadCache::getInstance();
+        void * blocks[8];
+
+        for (void *& block : blocks) {
+            block = cache->allocate(8);
+        }
+
+        for (void * block : blocks) {
+            cache->deallocate(block, 8);
+        }
+    });
+
+    worker.join();
+
+    CHECK_EQ(static_cast<long long>(g_return_count), 8);
+    CHECK_EQ(static_cast<long long>(g_return_actual), 8);
+
+    g_refill_batch = 1;
 }
 
 TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
