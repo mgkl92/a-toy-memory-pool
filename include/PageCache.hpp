@@ -18,6 +18,10 @@ namespace mgkl {
 
         void deallocateSpan(Span * span);
 
+        void releaseFreeSpans(size_t keepBytes);
+
+        size_t freeBytes();
+
         PageMap & pageMap() {
             return pageMap_;
         }
@@ -33,11 +37,15 @@ namespace mgkl {
 
         void deallocateSpanLocked(Span * span);
 
+        void trimLocked(size_t keepBytes);
+
     private:
         std::map<size_t, Span *> freeSpans_;
 
         PageMap pageMap_;
 
         std::mutex mutex_;
+
+        size_t freeBytes_ = 0;
     };
 } // namespace mgkl

@@ -4,6 +4,8 @@
 #include <cstring>
 
 namespace mgkl {
+    static const size_t MAX_FREE_BYTES = 8 * 1024 * 1024;
+
     Span * PageCache::allocateSpan(size_t npages) {
         std::lock_guard<std::mutex> lock(mutex_);
 
@@ -60,6 +62,16 @@ namespace mgkl {
         deallocateSpanLocked(span);
     }
 
+    void PageCache::releaseFreeSpans(size_t keepBytes) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        trimLocked(keepBytes);
+    }
+
+    size_t PageCache::freeBytes() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return freeBytes_;
+    }
+
     void PageCache::linkFreeLocked(Span * span) {
         span->isFree = true;
         span->prev = nullptr;
@@ -70,6 +82,7 @@ namespace mgkl {
         }
 
         freeSpans_[span->pages] = span;
+        freeBytes_ += span->pages * PAGE_SIZE;
     }
 
     void PageCache::unlinkFreeLocked(Span * span) {
@@ -89,6 +102,9 @@ namespace mgkl {
             if (it->second == nullptr) {
                 freeSpans_.erase(it);
             }
+
+            size_t bytes = span->pages * PAGE_SIZE;
+            freeBytes_ = freeBytes_ >= bytes ? freeBytes_ - bytes : 0;
         }
 
         span->next = nullptr;
@@ -112,6 +128,25 @@ namespace mgkl {
         }
 
         linkFreeLocked(span);
+
+        if (freeBytes_ > MAX_FREE_BYTES) {
+            trimLocked(MAX_FREE_BYTES);
+        }
+    }
+
+    void PageCache::trimLocked(size_t keepBytes) {
+        while (freeBytes_ > keepBytes && !freeSpans_.empty()) {
+            auto it = freeSpans_.end();
+            --it;
+
+            Span * span = it->second;
+            size_t bytes = span->pages * PAGE_SIZE;
+
+            unlinkFreeLocked(span);
+            pageMap_.clearRange(span);
+            munmap(span->base, bytes);
+            delete span;
+        }
     }
 
     void * PageCache::systemAlloc(size_t npages) {
