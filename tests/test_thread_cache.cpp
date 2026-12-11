@@ -132,25 +132,52 @@ TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
     using namespace mgkl;
 
     ThreadCache * cache = ThreadCache::getInstance();
-    g_refill_batch = 65;
+    g_refill_batch = 33;
     g_return_count = 0;
     g_return_actual = 0;
 
-    void * blocks[65];
+    void * blocks[33];
 
     for (void *& block : blocks) {
-        block = cache->allocate(8);
+        block = cache->allocate(2048);
         CHECK(block != nullptr);
     }
 
     for (void * block : blocks) {
-        cache->deallocate(block, 8);
+        cache->deallocate(block, 2048);
     }
 
-    CHECK_EQ(static_cast<long long>(cache->freeListSize_[0]), 16);
-    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[0], 100)), 16);
-    CHECK_EQ(static_cast<long long>(g_return_count), 49);
-    CHECK_EQ(static_cast<long long>(g_return_actual), 49);
+    CHECK_EQ(static_cast<long long>(cache->freeListSize_[255]), 8);
+    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[255], 100)), 8);
+    CHECK_EQ(static_cast<long long>(g_return_count), 25);
+    CHECK_EQ(static_cast<long long>(g_return_actual), 25);
+
+    g_refill_batch = 1;
+}
+
+TEST(thread_cache_large_class_hoards_only_a_few_objects) {
+    using namespace mgkl;
+
+    ThreadCache * cache = ThreadCache::getInstance();
+    g_refill_batch = 4;
+    g_return_count = 0;
+    g_return_actual = 0;
+
+    void * blocks[3];
+
+    for (void *& block : blocks) {
+        block = cache->allocate(262144);
+        CHECK(block != nullptr);
+    }
+
+    for (void * block : blocks) {
+        cache->deallocate(block, 262144);
+    }
+
+    CHECK_EQ(static_cast<long long>(cache->freeListSize_[32767]), 2);
+    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[32767], 100)), 2);
+    CHECK_EQ(static_cast<long long>(g_return_count), 2);
+    CHECK_EQ(static_cast<long long>(g_return_actual), 2);
 
     g_refill_batch = 1;
 }

@@ -70,9 +70,9 @@ namespace mgkl {
     }
 
     bool ThreadCache::shouldReturnToCentralCache(size_t index) {
-        size_t threshold = 64;
+        const size_t size = (index + 1) * ALIGNMENT;
 
-        return (freeListSize_[index] > threshold);
+        return (freeListSize_[index] > cacheCeiling(size));
     }
 
     void * ThreadCache::fetchFromCentralCache(size_t index) {

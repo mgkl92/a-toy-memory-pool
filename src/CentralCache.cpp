@@ -16,23 +16,6 @@ namespace mgkl {
     }
 
     static const size_t SPAN_PAGES = 8;
-    static const size_t TRANSFER_BYTES = 64 * 1024;
-    static const size_t MIN_TRANSFER_OBJECTS = 2;
-    static const size_t MAX_TRANSFER_OBJECTS = 32;
-
-    static size_t transferCount(size_t size) {
-        size_t count = TRANSFER_BYTES / size;
-
-        if (count < MIN_TRANSFER_OBJECTS) {
-            return MIN_TRANSFER_OBJECTS;
-        }
-
-        if (count > MAX_TRANSFER_OBJECTS) {
-            return MAX_TRANSFER_OBJECTS;
-        }
-
-        return count;
-    }
 
     static size_t spanPagesFor(size_t size) {
         size_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
