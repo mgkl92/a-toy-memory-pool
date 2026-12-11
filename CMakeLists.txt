@@ -11,6 +11,7 @@ add_library(${PROJECT_NAME} STATIC
   src/ThreadCache.cpp
   src/CentralCache.cpp
   src/PageCache.cpp
+  src/PageMap.cpp
 )
 
 find_package(Threads REQUIRED)

@@ -4,99 +4,118 @@
 #include <cstring>
 
 namespace mgkl {
-    void * PageCache::allocateSpan(size_t numPages) {
+    Span * PageCache::allocateSpan(size_t npages) {
         std::lock_guard<std::mutex> lock(mutex_);
 
-        auto it = freeSpans_.lower_bound(numPages);
+        auto it = freeSpans_.lower_bound(npages);
         if (it != freeSpans_.end()) {
             Span * span = it->second;
+            unlinkFreeLocked(span);
+            span->isFree = false;
 
-            if (span->next) {
-                freeSpans_[it->first] = span->next;
-            } else {
-                freeSpans_.erase(it);
+            if (span->pages > npages) {
+                Span * tail = new Span;
+                tail->base = static_cast<char *>(span->base) + npages * PAGE_SIZE;
+                tail->pages = span->pages - npages;
+                tail->slotSize = 0;
+                tail->slots = 0;
+                tail->freeCount = 0;
+                tail->freeList = nullptr;
+                tail->sizeClass = 0;
+                tail->isFree = true;
+                tail->next = nullptr;
+                tail->prev = nullptr;
+
+                span->pages = npages;
+                pageMap_.setRange(tail);
+                linkFreeLocked(tail);
             }
 
-            if (span->numPages > numPages) {
-                Span * newSpan = new Span;
-                newSpan->pageAddr = static_cast<char *>(span->pageAddr) + numPages * PAGE_SIZE;
-                newSpan->numPages = span->numPages - numPages;
-                newSpan->next = nullptr;
-
-                auto & list = freeSpans_[newSpan->numPages];
-                newSpan->next = list;
-                list = newSpan;
-
-                spanMap_[newSpan->pageAddr] = newSpan;
-
-                span->numPages = numPages;
-            }
-
-            spanMap_[span->pageAddr] = span;
-            return span->pageAddr;
+            return span;
         }
 
-        void * memory = systemAlloc(numPages);
+        void * memory = systemAlloc(npages);
         if (!memory) {
             return nullptr;
         }
 
         Span * span = new Span;
-        span->pageAddr = memory;
-        span->numPages = numPages;
+        span->base = memory;
+        span->pages = npages;
+        span->slotSize = 0;
+        span->slots = 0;
+        span->freeCount = 0;
+        span->freeList = nullptr;
+        span->sizeClass = 0;
+        span->isFree = false;
         span->next = nullptr;
+        span->prev = nullptr;
 
-        spanMap_[memory] = span;
-        return memory;
+        pageMap_.setRange(span);
+        return span;
     }
 
-    void PageCache::deallocateSpan(void * p, size_t numPages) {
+    void PageCache::deallocateSpan(Span * span) {
         std::lock_guard<std::mutex> lock(mutex_);
-
-        auto it = spanMap_.find(p);
-        if (it == spanMap_.end()) {
-            return;
-        }
-
-        Span * span = it->second;
-
-        void * nextAddr = static_cast<char *>(p) + numPages * PAGE_SIZE;
-        auto nextIt = spanMap_.find(nextAddr);
-        if (nextIt != spanMap_.end()) {
-            Span * nextSpan = nextIt->second;
-
-            bool found = false;
-            auto & nextList = freeSpans_[nextSpan->numPages];
-
-            if (nextList == nextSpan) {
-                nextList = nextSpan->next;
-                found = true;
-            } else if (nextList) {
-                Span * prev = nextList;
-                while (prev->next) {
-                    if (prev->next == nextSpan) {
-                        prev->next = nextSpan->next;
-                        found = true;
-                        break;
-                    }
-                    prev = prev->next;
-                }
-            }
-
-            if (found) {
-                span->numPages += nextSpan->numPages;
-                spanMap_.erase(nextAddr);
-                delete nextSpan;
-            }
-        }
-
-        auto & list = freeSpans_[span->numPages];
-        span->next = list;
-        list = span;
+        deallocateSpanLocked(span);
     }
 
-    void * PageCache::systemAlloc(size_t numPages) {
-        size_t size = numPages * PAGE_SIZE;
+    void PageCache::linkFreeLocked(Span * span) {
+        span->isFree = true;
+        span->prev = nullptr;
+        span->next = freeSpans_[span->pages];
+
+        if (span->next != nullptr) {
+            span->next->prev = span;
+        }
+
+        freeSpans_[span->pages] = span;
+    }
+
+    void PageCache::unlinkFreeLocked(Span * span) {
+        auto it = freeSpans_.find(span->pages);
+
+        if (it != freeSpans_.end()) {
+            if (span->prev != nullptr) {
+                span->prev->next = span->next;
+            } else {
+                it->second = span->next;
+            }
+
+            if (span->next != nullptr) {
+                span->next->prev = span->prev;
+            }
+
+            if (it->second == nullptr) {
+                freeSpans_.erase(it);
+            }
+        }
+
+        span->next = nullptr;
+        span->prev = nullptr;
+    }
+
+    void PageCache::deallocateSpanLocked(Span * span) {
+        span->isFree = true;
+
+        void * nextAddr = static_cast<char *>(span->base) + span->pages * PAGE_SIZE;
+        Span * nextSpan = pageMap_.get(nextAddr);
+
+        if (nextSpan != nullptr && nextSpan->isFree) {
+            unlinkFreeLocked(nextSpan);
+            pageMap_.clearRange(nextSpan);
+
+            span->pages += nextSpan->pages;
+            pageMap_.setRange(span);
+
+            delete nextSpan;
+        }
+
+        linkFreeLocked(span);
+    }
+
+    void * PageCache::systemAlloc(size_t npages) {
+        size_t size = npages * PAGE_SIZE;
 
         void * p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) {
@@ -106,5 +125,4 @@ namespace mgkl {
         memset(p, 0, size);
         return p;
     }
-
 } // namespace mgkl

@@ -7,23 +7,24 @@ TEST(page_cache_split_registers_remainder) {
 
     PageCache & cache = PageCache::getInstance();
 
-    void * whole = cache.allocateSpan(8);
+    Span * whole = cache.allocateSpan(8);
     CHECK(whole != nullptr);
     if (whole == nullptr) {
         return;
     }
 
-    cache.deallocateSpan(whole, 8);
+    void * wholeBase = whole->base;
+    cache.deallocateSpan(whole);
 
-    void * head = cache.allocateSpan(3);
-    CHECK(head == whole);
+    Span * head = cache.allocateSpan(3);
+    CHECK(head->base == wholeBase);
 
-    cache.deallocateSpan(head, 3);
+    cache.deallocateSpan(head);
 
-    void * merged = cache.allocateSpan(8);
-    CHECK(merged == whole);
+    Span * merged = cache.allocateSpan(8);
+    CHECK(merged->base == wholeBase);
 
     if (merged != nullptr) {
-        cache.deallocateSpan(merged, 8);
+        cache.deallocateSpan(merged);
     }
 }

@@ -39,6 +39,13 @@ size_t chainLength(void * head, size_t cap) {
 
 namespace mgkl {
 
+CentralCache::CentralCache() : pageMap_(nullptr) {
+    for (size_t i = 0; i < FREE_LIST_SIZE; ++i) {
+        locks_[i].clear();
+    }
+    spans_.fill(nullptr);
+}
+
 void * CentralCache::fetchRange(size_t) {
     if (g_fail_refill) {
         return nullptr;

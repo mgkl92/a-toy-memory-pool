@@ -1,38 +1,43 @@
 #pragma once
 
 #include "Common.hpp"
+#include "PageMap.hpp"
+#include "Span.hpp"
 #include <map>
 #include <mutex>
 
 namespace mgkl {
     class PageCache {
     public:
-        const static size_t PAGE_SIZE = 4096;
-
         static PageCache & getInstance() {
             static PageCache instance;
             return instance;
         }
 
-        void * allocateSpan(size_t npages);
+        Span * allocateSpan(size_t npages);
 
-        void deallocateSpan(void * p, size_t npages);
+        void deallocateSpan(Span * span);
+
+        PageMap & pageMap() {
+            return pageMap_;
+        }
 
     private:
         PageCache() = default;
 
         void * systemAlloc(size_t npages);
 
-    private:
-        struct Span {
-            void * pageAddr;
-            size_t numPages;
-            Span * next;
-        };
+        void linkFreeLocked(Span * span);
 
+        void unlinkFreeLocked(Span * span);
+
+        void deallocateSpanLocked(Span * span);
+
+    private:
         std::map<size_t, Span *> freeSpans_;
 
-        std::map<void *, Span *> spanMap_;
+        PageMap pageMap_;
+
         std::mutex mutex_;
     };
 } // namespace mgkl
