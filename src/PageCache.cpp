@@ -1,7 +1,6 @@
 #include "../include/PageCache.hpp"
 
 #include <sys/mman.h>
-#include <cstring>
 
 namespace mgkl {
     static const size_t MAX_FREE_BYTES = 8 * 1024 * 1024;
@@ -157,7 +156,6 @@ namespace mgkl {
             return nullptr;
         }
 
-        memset(p, 0, size);
         return p;
     }
 } // namespace mgkl
