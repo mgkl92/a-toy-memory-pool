@@ -42,7 +42,7 @@ size_t chainLength(void * head, size_t cap) {
 namespace mgkl {
 
 CentralCache::CentralCache() : pageMap_(nullptr) {
-    for (size_t i = 0; i < FREE_LIST_SIZE; ++i) {
+    for (size_t i = 0; i < kNumClasses; ++i) {
         locks_[i].clear();
     }
     spans_.fill(nullptr);
@@ -131,26 +131,32 @@ TEST(thread_cache_flushes_cached_objects_on_thread_exit) {
 TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
     using namespace mgkl;
 
+    const size_t sizeClass = sizeClasses().classOf(2048);
+    const size_t n = sizeClasses().ceiling[sizeClass] + 1;
+    const size_t keep = (n / 4 > 1 ? n / 4 : 1);
+    const size_t returned = n - keep;
+
     ThreadCache * cache = ThreadCache::getInstance();
-    g_refill_batch = 33;
+    g_refill_batch = n;
     g_return_count = 0;
     g_return_actual = 0;
 
-    void * blocks[33];
+    void * blocks[40];
 
-    for (void *& block : blocks) {
-        block = cache->allocate(2048);
-        CHECK(block != nullptr);
+    for (size_t i = 0; i < n; ++i) {
+        blocks[i] = cache->allocate(2048);
+        CHECK(blocks[i] != nullptr);
     }
 
-    for (void * block : blocks) {
-        cache->deallocate(block, 2048);
+    for (size_t i = 0; i < n; ++i) {
+        cache->deallocate(blocks[i], 2048);
     }
 
-    CHECK_EQ(static_cast<long long>(cache->freeListSize_[255]), 8);
-    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[255], 100)), 8);
-    CHECK_EQ(static_cast<long long>(g_return_count), 25);
-    CHECK_EQ(static_cast<long long>(g_return_actual), 25);
+    CHECK_EQ(static_cast<long long>(cache->freeListSize_[sizeClass]), static_cast<long long>(keep));
+    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[sizeClass], 100)),
+             static_cast<long long>(keep));
+    CHECK_EQ(static_cast<long long>(g_return_count), static_cast<long long>(returned));
+    CHECK_EQ(static_cast<long long>(g_return_actual), static_cast<long long>(returned));
 
     g_refill_batch = 1;
 }
@@ -158,26 +164,29 @@ TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
 TEST(thread_cache_large_class_hoards_only_a_few_objects) {
     using namespace mgkl;
 
+    const size_t sizeClass = sizeClasses().classOf(MAX_BYTES);
+    const size_t n = sizeClasses().ceiling[sizeClass] + 1;
+
     ThreadCache * cache = ThreadCache::getInstance();
-    g_refill_batch = 4;
+    g_refill_batch = n + 1;
     g_return_count = 0;
     g_return_actual = 0;
 
     void * blocks[3];
 
-    for (void *& block : blocks) {
-        block = cache->allocate(262144);
-        CHECK(block != nullptr);
+    for (size_t i = 0; i < n; ++i) {
+        blocks[i] = cache->allocate(MAX_BYTES);
+        CHECK(blocks[i] != nullptr);
     }
 
-    for (void * block : blocks) {
-        cache->deallocate(block, 262144);
+    for (size_t i = 0; i < n; ++i) {
+        cache->deallocate(blocks[i], MAX_BYTES);
     }
 
-    CHECK_EQ(static_cast<long long>(cache->freeListSize_[32767]), 2);
-    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[32767], 100)), 2);
     CHECK_EQ(static_cast<long long>(g_return_count), 2);
     CHECK_EQ(static_cast<long long>(g_return_actual), 2);
+    CHECK_EQ(static_cast<long long>(cache->freeListSize_[sizeClass]), 2);
+    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[sizeClass], 100)), 2);
 
     g_refill_batch = 1;
 }

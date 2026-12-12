@@ -1,6 +1,8 @@
 #include "test_util.hpp"
 
 #include "CentralCache.hpp"
+#include "PageCache.hpp"
+#include "SizeClassTable.hpp"
 #include "ThreadCache.hpp"
 
 #include <thread>
@@ -23,100 +25,119 @@ size_t chainLength(void * head, size_t cap) {
 TEST(central_cache_reuses_a_span_after_a_partial_return) {
     using namespace mgkl;
 
-    const size_t index = SizeClass::getIndex(4088);
+    const SizeClassTable & table = sizeClasses();
+    const size_t sizeClass = table.classOf(4088);
+    const size_t slots = table.slots(sizeClass);
+    const size_t half = slots / 2;
 
     CentralCache & central = CentralCache::getInstance();
 
-    void * batch = central.fetchRange(index);
+    void * batch = central.fetchRange(sizeClass);
     CHECK(batch != nullptr);
+    CHECK_EQ(static_cast<long long>(slots), 8);
+    CHECK_EQ(static_cast<long long>(chainLength(batch, 16)), static_cast<long long>(slots));
 
-    const size_t total = chainLength(batch, 16);
-    CHECK_EQ(static_cast<long long>(total), 8);
-
-    void * returned[4];
+    void * returned[8];
     returned[0] = batch;
 
-    for (size_t i = 1; i < 4; ++i) {
+    for (size_t i = 1; i < half; ++i) {
         returned[i] = *reinterpret_cast<void **>(returned[i - 1]);
     }
 
-    *reinterpret_cast<void **>(returned[3]) = nullptr;
+    *reinterpret_cast<void **>(returned[half - 1]) = nullptr;
 
-    central.returnRange(batch, returned[3], 4, index);
+    central.returnRange(batch, returned[half - 1], half, sizeClass);
 
-    void * again = central.fetchRange(index);
+    void * again = central.fetchRange(sizeClass);
     bool fromReturned = false;
 
-    for (size_t i = 0; i < 4; ++i) {
+    for (size_t i = 0; i < half; ++i) {
         if (again == returned[i]) {
             fromReturned = true;
         }
     }
 
     CHECK(fromReturned);
-    CHECK_EQ(static_cast<long long>(chainLength(again, 16)), 4);
+    CHECK_EQ(static_cast<long long>(chainLength(again, 16)), static_cast<long long>(half));
 }
 
 TEST(central_cache_returns_a_fully_free_large_span_to_the_page_cache) {
     using namespace mgkl;
 
-    const size_t index_a = SizeClass::getIndex(33 * 1024);
-    const size_t index_b = SizeClass::getIndex(36 * 1024);
+    const SizeClassTable & table = sizeClasses();
+    const size_t sizeClass = table.classOf(33 * 1024);
 
+    PageCache & pageCache = PageCache::getInstance();
     CentralCache & central = CentralCache::getInstance();
 
-    void * a = central.fetchRange(index_a);
+    const size_t before = pageCache.freeBytes();
+    CHECK_EQ(static_cast<long long>(table.slots(sizeClass)), 1);
+
+    void * a = central.fetchRange(sizeClass);
     CHECK(a != nullptr);
 
-    central.returnRange(a, a, 1, index_a);
+    central.returnRange(a, a, 1, sizeClass);
 
-    void * b = central.fetchRange(index_b);
-    CHECK(b == a);
+    CHECK(pageCache.freeBytes() >= before + table.pages[sizeClass] * PAGE_SIZE);
 }
 
 TEST(central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
     using namespace mgkl;
 
-    const size_t index_a = SizeClass::getIndex(4096);
-    const size_t index_b = SizeClass::getIndex(4104);
+    const SizeClassTable & table = sizeClasses();
+    const size_t class_a = table.classOf(4096);
+    const size_t class_b = table.classOf(8192);
+
+    CHECK(class_a != class_b);
+    CHECK_EQ(static_cast<long long>(table.pages[class_a]),
+             static_cast<long long>(table.pages[class_b]));
 
     CentralCache & central = CentralCache::getInstance();
 
-    void * batch = central.fetchRange(index_a);
+    void * batch = central.fetchRange(class_a);
     CHECK(batch != nullptr);
 
     const size_t count = chainLength(batch, 16);
-    CHECK_EQ(static_cast<long long>(count), 8);
+    CHECK_EQ(static_cast<long long>(count), static_cast<long long>(table.slots(class_a)));
 
     void * tail = batch;
     for (size_t i = 1; i < count; ++i) {
         tail = *reinterpret_cast<void **>(tail);
     }
 
-    central.returnRange(batch, tail, count, index_a);
+    central.returnRange(batch, tail, count, class_a);
 
-    void * got = central.fetchRange(index_b);
+    void * got = central.fetchRange(class_b);
     CHECK(got == batch);
 }
 
 TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
     using namespace mgkl;
 
-    const size_t index_b = SizeClass::getIndex(8200);
+    const SizeClassTable & table = sizeClasses();
+    const size_t class_a = table.classOf(5176);
+    const size_t class_b = table.classOf(5824);
+    const size_t slots = table.slots(class_a);
+
+    CHECK(class_a != class_b);
+    CHECK_EQ(static_cast<long long>(table.pages[class_a]),
+             static_cast<long long>(table.pages[class_b]));
+
     void * first = nullptr;
 
-    std::thread worker([&first] {
+    std::thread worker([class_a, slots, &first] {
+        const size_t size = sizeClasses().sizeOf(class_a);
         ThreadCache * cache = ThreadCache::getInstance();
-        void * blocks[4];
+        void * blocks[8];
 
-        for (void *& block : blocks) {
-            block = cache->allocate(8192);
+        for (size_t i = 0; i < slots; ++i) {
+            blocks[i] = cache->allocate(size);
         }
 
         first = blocks[0];
 
-        for (void * block : blocks) {
-            cache->deallocate(block, 8192);
+        for (size_t i = 0; i < slots; ++i) {
+            cache->deallocate(blocks[i], size);
         }
     });
 
@@ -124,7 +145,7 @@ TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
 
     CHECK(first != nullptr);
 
-    void * got = CentralCache::getInstance().fetchRange(index_b);
+    void * got = CentralCache::getInstance().fetchRange(class_b);
     CHECK(got == first);
 }
 
@@ -135,10 +156,12 @@ TEST(central_cache_refill_returns_a_batch) {
 
     void * first = central.fetchRange(0);
     CHECK(first != nullptr);
-    CHECK_EQ(static_cast<long long>(chainLength(first, 100)), 32);
+    CHECK_EQ(static_cast<long long>(chainLength(first, 100)),
+             static_cast<long long>(sizeClasses().batch[0]));
 
     void * second = central.fetchRange(0);
     CHECK(second != nullptr);
     CHECK(second != first);
-    CHECK_EQ(static_cast<long long>(chainLength(second, 100)), 32);
+    CHECK_EQ(static_cast<long long>(chainLength(second, 100)),
+             static_cast<long long>(sizeClasses().batch[0]));
 }

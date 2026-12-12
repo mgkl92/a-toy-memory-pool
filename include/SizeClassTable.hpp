@@ -1,0 +1,70 @@
+#pragma once
+
+#include "Common.hpp"
+
+namespace mgkl {
+    // Precomputed size-class table: tcmalloc-style geometric ladder
+    // (step = max(size / 8, ALIGNMENT), rounded up to ALIGNMENT), giving
+    // ~90 classes up to MAX_BYTES instead of 32768 8-byte buckets. Each class
+    // caches the per-class policy (batch, cache ceiling, span pages) so the
+    // hot paths do arithmetic-free table reads.
+    class SizeClassTable {
+    public:
+        static const size_t kMaxClasses = 128;
+        static const size_t kNoClass = kMaxClasses;
+
+        // Classes are 0..count-1; kNoClass means "large object / no class".
+        size_t count;
+        uint32_t sizes[kMaxClasses + 1];
+        uint8_t batch[kMaxClasses + 1];
+        uint16_t ceiling[kMaxClasses + 1];
+        uint16_t pages[kMaxClasses + 1];
+
+        // size -> class lookup: grid for sizes <= kSmallMax (8 B resolution,
+        // exact against the ladder below 1 KiB), binary search above so no
+        // grid quantization can skip a class and push waste past 12.5%.
+        static const size_t kSmallMax = 1024;
+        static const size_t kSmallCells = kSmallMax / ALIGNMENT + 1;
+        uint8_t index[kSmallCells];
+
+        SizeClassTable();
+
+        size_t classOf(size_t size) const {
+            if (size > MAX_BYTES) {
+                return kNoClass;
+            }
+
+            if (size <= kSmallMax) {
+                return index[(size + ALIGNMENT - 1) / ALIGNMENT];
+            }
+
+            size_t lo = 0;
+            size_t hi = count;
+
+            while (lo < hi) {
+                const size_t mid = (lo + hi) / 2;
+                if (sizes[mid] >= size) {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+
+            return lo < count ? lo : kNoClass;
+        }
+
+        size_t sizeOf(size_t index) const {
+            return sizes[index];
+        }
+
+        size_t spanBytes(size_t index) const {
+            return static_cast<size_t>(pages[index]) * PAGE_SIZE;
+        }
+
+        size_t slots(size_t index) const {
+            return spanBytes(index) / sizes[index];
+        }
+    };
+
+    const SizeClassTable & sizeClasses();
+} // namespace mgkl

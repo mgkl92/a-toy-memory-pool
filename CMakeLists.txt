@@ -12,6 +12,7 @@ add_library(${PROJECT_NAME} STATIC
   src/CentralCache.cpp
   src/PageCache.cpp
   src/PageMap.cpp
+  src/SizeClassTable.cpp
 )
 
 find_package(Threads REQUIRED)
@@ -32,6 +33,7 @@ if(MEMPOOL_BUILD_TESTS)
     tests/test_main.cpp
     tests/test_thread_cache.cpp
     src/ThreadCache.cpp
+    src/SizeClassTable.cpp
   )
   target_link_libraries(thread_cache_tests PRIVATE Threads::Threads)
   add_test(NAME thread_cache_tests COMMAND thread_cache_tests)

@@ -1,5 +1,6 @@
 #include "../include/ThreadCache.hpp"
 #include "../include/CentralCache.hpp"
+#include "../include/SizeClassTable.hpp"
 #include <cstddef>
 #include <stdlib.h>
 
@@ -9,24 +10,25 @@ namespace mgkl {
             size = ALIGNMENT;
         }
 
-        if (size > MAX_BYTES) {
+        const size_t sizeClass = sizeClasses().classOf(size);
+        if (sizeClass == SizeClassTable::kNoClass) {
             return malloc(size);
         }
 
-        size_t index = SizeClass::getIndex(size);
-
-        if (void * p = freeList_[index]) {
-            freeList_[index] = *reinterpret_cast<void **>(p);
-            --freeListSize_[index];
+        if (void * p = freeList_[sizeClass]) {
+            freeList_[sizeClass] = *reinterpret_cast<void **>(p);
+            --freeListSize_[sizeClass];
             return p;
         }
 
-        return fetchFromCentralCache(index);
+        return fetchFromCentralCache(sizeClass);
     }
 
     ThreadCache::~ThreadCache() {
-        for (size_t index = 0; index < FREE_LIST_SIZE; ++index) {
-            void * head = freeList_[index];
+        const SizeClassTable & table = sizeClasses();
+
+        for (size_t sizeClass = 0; sizeClass < table.count; ++sizeClass) {
+            void * head = freeList_[sizeClass];
 
             if (head == nullptr) {
                 continue;
@@ -45,44 +47,41 @@ namespace mgkl {
                 ++count;
             }
 
-            CentralCache::getInstance().returnRange(head, tail, count, index);
+            CentralCache::getInstance().returnRange(head, tail, count, sizeClass);
 
-            freeList_[index] = nullptr;
-            freeListSize_[index] = 0;
+            freeList_[sizeClass] = nullptr;
+            freeListSize_[sizeClass] = 0;
         }
     }
 
     void ThreadCache::deallocate(void * p, size_t size) {
-        if (size > MAX_BYTES) {
+        const size_t sizeClass = sizeClasses().classOf(size);
+        if (sizeClass == SizeClassTable::kNoClass) {
             free(p);
             return;
         }
 
-        size_t index = SizeClass::getIndex(size);
+        *reinterpret_cast<void **>(p) = freeList_[sizeClass];
+        freeList_[sizeClass] = p;
+        ++freeListSize_[sizeClass];
 
-        *reinterpret_cast<void **>(p) = freeList_[index];
-        freeList_[index] = p;
-        ++freeListSize_[index];
-
-        if (shouldReturnToCentralCache(index)) {
-            returnToCentralCache(freeList_[index], size);
+        if (shouldReturnToCentralCache(sizeClass)) {
+            returnToCentralCache(freeList_[sizeClass], sizeClass);
         }
     }
 
-    bool ThreadCache::shouldReturnToCentralCache(size_t index) {
-        const size_t size = (index + 1) * ALIGNMENT;
-
-        return (freeListSize_[index] > cacheCeiling(size));
+    bool ThreadCache::shouldReturnToCentralCache(size_t sizeClass) {
+        return (freeListSize_[sizeClass] > sizeClasses().ceiling[sizeClass]);
     }
 
-    void * ThreadCache::fetchFromCentralCache(size_t index) {
-        void * start = CentralCache::getInstance().fetchRange(index);
+    void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {
+        void * start = CentralCache::getInstance().fetchRange(sizeClass);
         if (!start) {
             return nullptr;
         }
 
         void * res = start;
-        freeList_[index] = *reinterpret_cast<void **>(start);
+        freeList_[sizeClass] = *reinterpret_cast<void **>(start);
 
         size_t batchNum = 0;
         void * cur = start;
@@ -93,16 +92,14 @@ namespace mgkl {
         }
 
         if (batchNum > 0) {
-            freeListSize_[index] += batchNum - 1;
+            freeListSize_[sizeClass] += batchNum - 1;
         }
 
         return res;
     }
 
-    void ThreadCache::returnToCentralCache(void * start, size_t size) {
-        size_t index = SizeClass::getIndex(size);
-
-        size_t batchNum = freeListSize_[index];
+    void ThreadCache::returnToCentralCache(void * start, size_t sizeClass) {
+        size_t batchNum = freeListSize_[sizeClass];
 
         if (start == nullptr || batchNum <= 1) {
             return;
@@ -125,7 +122,7 @@ namespace mgkl {
         }
 
         *reinterpret_cast<void **>(splitNode) = nullptr;
-        freeListSize_[index] = keepNum;
+        freeListSize_[sizeClass] = keepNum;
 
         void * tail = nextNode;
         size_t count = 1;
@@ -140,6 +137,6 @@ namespace mgkl {
             ++count;
         }
 
-        CentralCache::getInstance().returnRange(nextNode, tail, count, index);
+        CentralCache::getInstance().returnRange(nextNode, tail, count, sizeClass);
     }
 } // namespace mgkl

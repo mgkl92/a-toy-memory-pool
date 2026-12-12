@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.hpp"
+#include "SizeClassTable.hpp"
 #include "Span.hpp"
 #include <atomic>
 
@@ -14,22 +15,24 @@ namespace mgkl {
             return instance;
         }
 
-        void * fetchRange(size_t index);
-        void returnRange(void * head, void * tail, size_t count, size_t index);
+        void * fetchRange(size_t sizeClass);
+        void returnRange(void * head, void * tail, size_t count, size_t sizeClass);
 
     private:
+        static const size_t kNumClasses = SizeClassTable::kMaxClasses;
+
         CentralCache();
 
-        Span * createSpanLocked(size_t index, size_t size);
+        Span * createSpanLocked(size_t sizeClass);
 
-        void linkSpanLocked(size_t index, Span * span);
+        void linkSpanLocked(size_t sizeClass, Span * span);
 
-        void unlinkSpanLocked(size_t index, Span * span);
+        void unlinkSpanLocked(size_t sizeClass, Span * span);
 
     private:
-        std::array<std::atomic_flag, FREE_LIST_SIZE> locks_;
+        std::array<std::atomic_flag, kNumClasses> locks_;
 
-        std::array<Span *, FREE_LIST_SIZE> spans_;
+        std::array<Span *, kNumClasses> spans_;
 
         PageMap * pageMap_;
     };
