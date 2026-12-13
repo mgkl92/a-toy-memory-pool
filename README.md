@@ -1,0 +1,169 @@
+# a-toy-memory-pool
+
+A ~1,400-line C++11 re-implementation of the tcmalloc allocation architecture
+(thread cache -> central cache -> page cache -> pagemap), built as a working
+experimental bench: every layer carries live counters, and the accompanying
+tools turn those counters into size-class tables and policy parameters through
+measured A/B loops rather than folklore.
+
+It is not a production allocator. It is a system where optimization claims can
+be made, tested, and falsified in minutes.
+
+## Architecture
+
+```text
+MemoryPool (public facade, include/MemoryPool.hpp)
+   |
+Pool           owns: PageMap -> PageCache -> CentralCache, thread registry
+   |
+ThreadCache    per-thread, lock-free. 76 size classes, intrusive LIFO free
+   |             lists, double-free quarantine, last-pool fast path.
+CentralCache   per-class spinlock. Spans are carved into objects here;
+   |             fully-free spans return to the page cache.
+PageCache      free-span cache sharded into 17 size buckets, munmap trim
+   |             above an 8 MiB idle ceiling, span records from a slab.
+PageMap        three-level 4096-fanout radix table, lock-free reads
+                (release/acquire), writers hold a mutex.
+MetadataSlab   fixed-record allocator over anonymous mappings; no operator
+                new anywhere in src/.
+```
+
+Key invariants:
+
+- `Span` records are shared page/object metadata owned by the page cache;
+  the page map is the single reverse index. No duplicated sources of truth.
+- Lock order is Central spinlock -> PageCache bucket -> PageMap mutex ->
+  MetadataSlab mutex; one-way, verified under TSan.
+- A span returns to the page cache only when `freeCount == slots`.
+- A pool that has served allocations must not be destroyed (thread-local
+  caches outlive stack pools); the default pool lives for the process.
+
+## Public contract
+
+`include/MemoryPool.hpp` — `Allocate(size)`, `Deallocate(ptr)` (no size
+argument), `ReleaseFreeMemory()`.
+
+| Situation | Behavior |
+|---|---|
+| size == 0 | minimal object |
+| alignment | every pointer is 8-byte aligned; large objects page-aligned |
+| exhaustion | returns `nullptr`, malloc-like; never aborts or throws |
+| foreign pointer | `fprintf` + `abort` |
+| double free (same thread, within quarantine window) | `fprintf` + `abort` |
+| double free (cross-thread or beyond the window) | **not detected**; debug asserts may catch span corruption |
+
+## Build, knobs, tests
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMEMPOOL_BUILD_TESTS=ON -DMEMPOOL_BUILD_BENCH=ON
+cmake --build build -j && ctest --test-dir build
+```
+
+Compile-time knobs (cache variables, all default ON):
+
+| Knob | Effect |
+|---|---|
+| `MEMPOOL_STATS=0` | all activity counters compile out; hot paths issue no atomics. This is the production shape. |
+| `MEMPOOL_QUARANTINE=0` | double-free detection compiles out |
+| `MEMPOOL_TABLE_SRC=<file.cpp>` | replaces the size-class ladder with a generated one |
+| `MEMPOOL_BUILD_BENCH/MIMALLOC/JEMALLOC` | benchmark and its fetched backends (mimalloc v2.1.7, jemalloc 5.3.0) |
+
+29 test cases across four suites, run under Debug, Release, ASan+UBSan, and
+TSan; sources also compile under `-Wall -Wextra -Werror`. Death tests
+(double-free abort, OOM survival) run inside forked children.
+
+## The tuning workflow
+
+```text
+tuning build (MEMPOOL_STATS=1)
+  -> workload_demo spiky 4 50000 /tmp/run.txt        # public API only
+  -> pool_tune /tmp/run.txt --emit-table /tmp/gen.cpp # standalone analyzer
+  -> cmake -DMEMPOOL_TABLE_SRC=/tmp/gen.cpp           # production build
+```
+
+`pool_tune` needs nothing but the versioned dump file: counters arrive with
+their table metadata (class size, batch, ceiling, slots), so the analyzer
+never links the pool. Rules include merge-sparse-class, insert-intermediate-
+class, batch and ceiling adjustment, each citing the counters that produced
+it; low-sample classes (under 100 allocations) never receive behavioral
+advice. Verified end to end: a 24,100-byte point mass showing 10.8% frag
+drops to 5.7% after the emitted table inserts a 25,560-byte class, with the
+old class going idle. An emission with no suggestions diffs class-for-class
+against the default ladder — the guard that caught a policy-copy drift bug.
+
+## Benchmarks
+
+`bench/run_bench.sh` sweeps (backend x workload x threads) with one process
+per configuration (RSS peaks would poison shared-process measurement),
+median of five, pinned. Methodology rule learned the hard way on this box:
+**single-thread numbers are exact (2% spread); four-thread rows are
+order-of-magnitude only (20-90% scheduling spread)**.
+
+Current standing, small64 (Mops/s, 1T/4T):
+
+```text
+jemalloc    106 / 356        system (glibc)  79 / 275
+mimalloc     82 / 281        pool, tuned     20 /  76
+                              pool, production shape (STATS=0): 58 / 115-150
+```
+
+RSS is the design's real win: the pool peaks at ~11 MiB where mimalloc
+needs ~19 MiB (4T small64), and its large-object path (span caching + trim)
+runs circles around mimalloc's per-op mmap/munmap (8.5 vs 0.01 Mops/s).
+
+## Performance history (single-thread small64, Mops/s)
+
+Two configuration lines, because the instrumented build and the shipped
+build are different products (each number is an interleaved A/B median from
+the commit it names):
+
+```text
+tuning shape (MEMPOOL_STATS=1), 1T / 4T small64:
+12.6 /  6.1  baseline: locked pagemap, linear-scan quarantine, global atomics
+18.8 /   10  lock-free radix pagemap, O(1) buckets      (fdf9283, 9c38ec7)
+19.8 /  61.8 thread-local counters                       (94bab57)
+19.8 /  76  inline fast paths                            (8b20eff)
+
+production shape (MEMPOOL_STATS=0, quarantine kept), 1T / 4T small64:
+31.5 /    -  same code, counters compiled out
+   - /    -  page cache sharding: mixed/churn/large 4T +7-16%      (8a02672)
+48.2 / ~130  link-time table + last-thread-cache                   (3710a72)
+58.5 / ~140  link-time default pool: 70% of glibc                 (fa50a06)
+```
+
+4T figures carry 20-30% box noise; the trend, not the last digit, is the data.
+
+### Negative results, kept because they are the useful half
+
+| Attempt | Verdict |
+|---|---|
+| cache-line padding on shared counters | useless — same-class contention is true sharing; thread-local is the only fix |
+| last-span memo + free-list tail tracking | 6-9% SLOWER: bookkeeping on every push/pop to save walks on rare paths |
+| `-flto` | worse than hand-inlined |
+| `-fprofile-use` (PGO), `-ftls-model=initial-exec` | neutral |
+| `MADV_HUGEPAGE` on large spans | neutral on this box's reuse patterns; revisit for scattered heaps |
+| 128-byte size-class grid | skipped classes, 18.7% worst-case frag; abandoned for 8-byte grid + binary search |
+
+## Layout
+
+```text
+include/MemoryPool.hpp      public facade, the only public header
+src/                        library internals (not installed)
+tests/                      four suites, hand-rolled harness (tests/test_util.hpp)
+tools/PoolTune.cpp          standalone dump analyzer / table emitter
+tools/WorkloadDemo.cpp      synthetic workloads through the public API
+bench/                      cross-allocator harness + sweep script
+```
+
+## Known limits / non-goals
+
+- Single-thread small-object rate is glibc's ~70%; closing it means per-object
+  headers (mimalloc's route), which conflicts with size-free `Deallocate`,
+  clean slots, and this project's shape.
+- Same-size large-object contention survives size sharding (all spans land
+  in one bucket); a thread-local span stash would be the next architectural
+  step, not measured yet.
+- Double-free detection covers the same thread within a 32-bucket window.
+- Linux-only (mmap/anonymous pages); page size assumed 4 KiB.
+- No `realloc`, no aligned-alloc API, no custom pool instantiation through
+  the public header (internal `Pool` exists and is what tests use).
