@@ -1,6 +1,44 @@
 #include "test_util.hpp"
 
+#include "MetadataSlab.hpp"
 #include "PageCache.hpp"
+
+TEST(metadata_slab_reuses_released_records) {
+    using namespace mgkl;
+
+    MetadataSlab slab(64);
+
+    void * a = slab.acquire();
+    void * b = slab.acquire();
+    CHECK(a != nullptr);
+    CHECK(b != nullptr);
+    CHECK(a != b);
+
+    slab.release(b);
+    void * c = slab.acquire();
+    CHECK(c == b);
+
+    void * d = slab.acquire();
+    CHECK(d != nullptr);
+    CHECK(d != a && d != b);
+    CHECK_EQ(static_cast<long long>(slab.blocks()), 1);
+}
+
+TEST(page_cache_span_records_survive_release_cycles) {
+    using namespace mgkl;
+
+    PageCache & cache = PageCache::getInstance();
+
+    for (int round = 0; round < 3; ++round) {
+        Span * span = cache.allocateSpan(4);
+        CHECK(span != nullptr);
+        if (span == nullptr) {
+            return;
+        }
+        cache.deallocateSpan(span);
+        cache.releaseFreeSpans(0);
+    }
+}
 
 TEST(page_cache_release_drops_cached_free_pages) {
     using namespace mgkl;

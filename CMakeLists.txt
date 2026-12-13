@@ -12,6 +12,7 @@ add_library(${PROJECT_NAME} STATIC
   src/CentralCache.cpp
   src/PageCache.cpp
   src/PageMap.cpp
+  src/MetadataSlab.cpp
   src/SizeClassTable.cpp
 )
 

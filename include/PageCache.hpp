@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.hpp"
+#include "MetadataSlab.hpp"
 #include "PageMap.hpp"
 #include "Span.hpp"
 #include <map>
@@ -43,6 +44,8 @@ namespace mgkl {
         std::map<size_t, Span *> freeSpans_;
 
         PageMap pageMap_;
+
+        MetadataSlab spans_ { sizeof(Span) };
 
         std::mutex mutex_;
 

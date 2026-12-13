@@ -15,21 +15,23 @@ namespace mgkl {
             span->isFree = false;
 
             if (span->pages > npages) {
-                Span * tail = new Span;
-                tail->base = static_cast<char *>(span->base) + npages * PAGE_SIZE;
-                tail->pages = span->pages - npages;
-                tail->slotSize = 0;
-                tail->slots = 0;
-                tail->freeCount = 0;
-                tail->freeList = nullptr;
-                tail->sizeClass = 0;
-                tail->isFree = true;
-                tail->next = nullptr;
-                tail->prev = nullptr;
+                Span * tail = static_cast<Span *>(spans_.acquire());
+                if (tail != nullptr) {
+                    tail->base = static_cast<char *>(span->base) + npages * PAGE_SIZE;
+                    tail->pages = span->pages - npages;
+                    tail->slotSize = 0;
+                    tail->slots = 0;
+                    tail->freeCount = 0;
+                    tail->freeList = nullptr;
+                    tail->sizeClass = 0;
+                    tail->isFree = true;
+                    tail->next = nullptr;
+                    tail->prev = nullptr;
 
-                span->pages = npages;
-                pageMap_.setRange(tail);
-                linkFreeLocked(tail);
+                    span->pages = npages;
+                    pageMap_.setRange(tail);
+                    linkFreeLocked(tail);
+                }
             }
 
             return span;
@@ -40,7 +42,12 @@ namespace mgkl {
             return nullptr;
         }
 
-        Span * span = new Span;
+        Span * span = static_cast<Span *>(spans_.acquire());
+        if (span == nullptr) {
+            munmap(memory, npages * PAGE_SIZE);
+            return nullptr;
+        }
+
         span->base = memory;
         span->pages = npages;
         span->slotSize = 0;
@@ -123,7 +130,7 @@ namespace mgkl {
             span->pages += nextSpan->pages;
             pageMap_.setRange(span);
 
-            delete nextSpan;
+            spans_.release(nextSpan);
         }
 
         linkFreeLocked(span);
@@ -140,11 +147,12 @@ namespace mgkl {
 
             Span * span = it->second;
             size_t bytes = span->pages * PAGE_SIZE;
+            void * spanBase = span->base;
 
             unlinkFreeLocked(span);
             pageMap_.clearRange(span);
-            munmap(span->base, bytes);
-            delete span;
+            spans_.release(span);
+            munmap(spanBase, bytes);
         }
     }
 
