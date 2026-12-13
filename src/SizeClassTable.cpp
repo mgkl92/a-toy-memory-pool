@@ -26,14 +26,20 @@ namespace mgkl {
         for (size_t c = 0; c < count; ++c) {
             const size_t size = steps[c];
             sizes[c] = static_cast<uint32_t>(size);
-            batch[c] = static_cast<uint8_t>(transferCount(size));
-            ceiling[c] = static_cast<uint16_t>(cacheCeiling(size));
 
             size_t spanPages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
             if (size <= 8 * PAGE_SIZE && spanPages < 8) {
                 spanPages = 8;
             }
             pages[c] = static_cast<uint16_t>(spanPages);
+
+            // fetchRange pulls from one span's free list, so a batch larger
+            // than the span's object count is fictional: the refill silently
+            // delivers fewer objects than the policy claims. Cap it.
+            const size_t slots = (static_cast<size_t>(spanPages) * PAGE_SIZE) / size;
+            const size_t batchCount = transferCount(size) < slots ? transferCount(size) : slots;
+            batch[c] = static_cast<uint8_t>(batchCount);
+            ceiling[c] = static_cast<uint16_t>(cacheCeiling(size));
         }
 
         for (size_t cell = 0; cell < kSmallCells; ++cell) {
