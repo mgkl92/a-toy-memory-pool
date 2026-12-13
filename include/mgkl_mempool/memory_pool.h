@@ -1,5 +1,5 @@
-#ifndef MGKL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
-#define MGKL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+#ifndef MGKL_MEMPOOL_MEMORY_POOL_H_
+#define MGKL_MEMPOOL_MEMORY_POOL_H_
 
 
 #include <cstddef>
@@ -26,7 +26,7 @@ namespace mgkl {
         static void ReleaseFreeMemory();
 
         // Serialize the default pool's activity counters to `path` for
-        // offline analysis (tools/PoolTune). This is the tuning workflow's
+        // offline analysis (tools/pool_tune). This is the tuning workflow's
         // only library-side hook: collect during a tuning build
         // (MGKL_MEMPOOL_STATS=1), analyze outside the process, ship the
         // production build with MGKL_MEMPOOL_STATS=0. Format is versioned
@@ -36,4 +36,4 @@ namespace mgkl {
     };
 } // namespace mgkl
 
-#endif  // MGKL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+#endif  // MGKL_MEMPOOL_MEMORY_POOL_H_

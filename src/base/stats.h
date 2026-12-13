@@ -1,5 +1,5 @@
-#ifndef MGKL_SRC_BASE_STATS_H_
-#define MGKL_SRC_BASE_STATS_H_
+#ifndef MGKL_MEMPOOL_BASE_STATS_H_
+#define MGKL_MEMPOOL_BASE_STATS_H_
 
 
 #include "base/metadata_slab.h"
@@ -321,4 +321,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_SRC_BASE_STATS_H_
+#endif  // MGKL_MEMPOOL_BASE_STATS_H_

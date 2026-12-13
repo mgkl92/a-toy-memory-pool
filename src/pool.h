@@ -1,5 +1,5 @@
-#ifndef MGKL_SRC_POOL_H_
-#define MGKL_SRC_POOL_H_
+#ifndef MGKL_MEMPOOL_POOL_H_
+#define MGKL_MEMPOOL_POOL_H_
 
 
 #include "detail/central_cache.h"
@@ -97,4 +97,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_SRC_POOL_H_
+#endif  // MGKL_MEMPOOL_POOL_H_

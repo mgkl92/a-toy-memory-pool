@@ -1,5 +1,5 @@
-#ifndef MGKL_SRC_BASE_COMMON_H_
-#define MGKL_SRC_BASE_COMMON_H_
+#ifndef MGKL_MEMPOOL_BASE_COMMON_H_
+#define MGKL_MEMPOOL_BASE_COMMON_H_
 
 
 #include <cstddef>
@@ -63,4 +63,4 @@ namespace mgkl {
 
 } // namespace mgkl
 
-#endif  // MGKL_SRC_BASE_COMMON_H_
+#endif  // MGKL_MEMPOOL_BASE_COMMON_H_

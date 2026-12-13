@@ -1,5 +1,5 @@
-#ifndef MGKL_SRC_CONFIG_SIZE_CLASS_TABLE_H_
-#define MGKL_SRC_CONFIG_SIZE_CLASS_TABLE_H_
+#ifndef MGKL_MEMPOOL_CONFIG_SIZE_CLASS_TABLE_H_
+#define MGKL_MEMPOOL_CONFIG_SIZE_CLASS_TABLE_H_
 
 
 #include "base/common.h"
@@ -83,4 +83,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_SRC_CONFIG_SIZE_CLASS_TABLE_H_
+#endif  // MGKL_MEMPOOL_CONFIG_SIZE_CLASS_TABLE_H_

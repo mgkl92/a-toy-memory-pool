@@ -1,5 +1,5 @@
-#ifndef MGKL_SRC_BASE_SPAN_H_
-#define MGKL_SRC_BASE_SPAN_H_
+#ifndef MGKL_MEMPOOL_BASE_SPAN_H_
+#define MGKL_MEMPOOL_BASE_SPAN_H_
 
 
 #include <cstddef>
@@ -30,4 +30,4 @@ struct Span {
 } // namespace mgkl
 
 
-#endif  // MGKL_SRC_BASE_SPAN_H_
+#endif  // MGKL_MEMPOOL_BASE_SPAN_H_

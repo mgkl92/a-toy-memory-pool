@@ -1,5 +1,5 @@
-#ifndef MGKL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
-#define MGKL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
+#ifndef MGKL_MEMPOOL_CONFIG_SIZE_CLASS_LADDER_H_
+#define MGKL_MEMPOOL_CONFIG_SIZE_CLASS_LADDER_H_
 
 
 #include "config/size_class_table.h"
@@ -23,4 +23,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
+#endif  // MGKL_MEMPOOL_CONFIG_SIZE_CLASS_LADDER_H_
