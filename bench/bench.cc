@@ -2,7 +2,7 @@
 // configuration: RSS peaks survive deallocation inside a process, so mixing
 // backends in one address space would poison the memory column.
 
-#include "MemoryPool.hpp"
+#include "mempool/memory_pool.h"
 
 #include <chrono>
 #include <cstdint>

@@ -1,9 +1,11 @@
-#pragma once
+#ifndef MEMPOOL_SRC_THREAD_CACHE_H_
+#define MEMPOOL_SRC_THREAD_CACHE_H_
 
-#include "CentralCache.hpp"
-#include "Common.hpp"
-#include "SizeClassTable.hpp"
-#include "Stats.hpp"
+
+#include "central_cache.h"
+#include "common.h"
+#include "size_class_table.h"
+#include "stats.h"
 
 #include <array>
 #include <cassert>
@@ -156,3 +158,6 @@ namespace mgkl {
         std::array<void *, kQuarantineSize> quarantine_;
     };
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_THREAD_CACHE_H_

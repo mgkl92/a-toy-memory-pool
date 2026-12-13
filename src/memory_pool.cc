@@ -1,6 +1,6 @@
-#include "../include/MemoryPool.hpp"
+#include "mempool/memory_pool.h"
 
-#include "Pool.hpp"
+#include "pool.h"
 
 #include <cstdio>
 

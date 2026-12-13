@@ -1,10 +1,12 @@
-#pragma once
+#ifndef MEMPOOL_SRC_PAGE_CACHE_H_
+#define MEMPOOL_SRC_PAGE_CACHE_H_
 
-#include "Common.hpp"
-#include "MetadataSlab.hpp"
-#include "PageMap.hpp"
-#include "Span.hpp"
-#include "Stats.hpp"
+
+#include "common.h"
+#include "metadata_slab.h"
+#include "page_map.h"
+#include "span.h"
+#include "stats.h"
 
 #include <atomic>
 #include <cstddef>
@@ -77,3 +79,6 @@ namespace mgkl {
         MetadataSlab spans_ { sizeof(Span) };
     };
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_PAGE_CACHE_H_

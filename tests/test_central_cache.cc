@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "Pool.hpp"
+#include "pool.h"
 
 #include <thread>
 

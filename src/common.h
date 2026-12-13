@@ -1,4 +1,6 @@
-#pragma once
+#ifndef MEMPOOL_SRC_COMMON_H_
+#define MEMPOOL_SRC_COMMON_H_
+
 
 #include <cstddef>
 #include <atomic>
@@ -60,3 +62,5 @@ namespace mgkl {
     };
 
 } // namespace mgkl
+
+#endif  // MEMPOOL_SRC_COMMON_H_

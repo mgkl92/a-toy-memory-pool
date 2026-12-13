@@ -1,4 +1,6 @@
-#pragma once
+#ifndef MEMPOOL_SRC_METADATA_SLAB_H_
+#define MEMPOOL_SRC_METADATA_SLAB_H_
+
 
 #include <cstddef>
 #include <mutex>
@@ -44,3 +46,6 @@ namespace mgkl
         mutable std::mutex mutex_;
     };
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_METADATA_SLAB_H_

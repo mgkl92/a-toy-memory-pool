@@ -1,4 +1,4 @@
-#include "MetadataSlab.hpp"
+#include "metadata_slab.h"
 
 #include <sys/mman.h>
 

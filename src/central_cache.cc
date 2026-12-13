@@ -1,8 +1,8 @@
-#include "CentralCache.hpp"
-#include "PageCache.hpp"
-#include "PageMap.hpp"
-#include "SizeClassTable.hpp"
-#include "Span.hpp"
+#include "central_cache.h"
+#include "page_cache.h"
+#include "page_map.h"
+#include "size_class_table.h"
+#include "span.h"
 
 #include <cassert>
 #include <cstddef>

@@ -1,10 +1,12 @@
-#pragma once
+#ifndef MEMPOOL_SRC_POOL_H_
+#define MEMPOOL_SRC_POOL_H_
 
-#include "CentralCache.hpp"
-#include "PageCache.hpp"
-#include "PageMap.hpp"
-#include "Stats.hpp"
-#include "ThreadCache.hpp"
+
+#include "central_cache.h"
+#include "page_cache.h"
+#include "page_map.h"
+#include "stats.h"
+#include "thread_cache.h"
 
 #include <memory>
 #include <utility>
@@ -93,3 +95,6 @@ namespace mgkl {
         return g_defaultPool;
     }
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_POOL_H_

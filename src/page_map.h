@@ -1,8 +1,10 @@
-#pragma once
+#ifndef MEMPOOL_SRC_PAGE_MAP_H_
+#define MEMPOOL_SRC_PAGE_MAP_H_
 
-#include "Common.hpp"
-#include "MetadataSlab.hpp"
-#include "Span.hpp"
+
+#include "common.h"
+#include "metadata_slab.h"
+#include "span.h"
 
 #include <atomic>
 #include <cstdint>
@@ -62,3 +64,6 @@ namespace mgkl {
         std::atomic<Node *> root_[kSlots];
     };
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_PAGE_MAP_H_

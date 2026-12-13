@@ -1,4 +1,4 @@
-#include "SizeClassLadder.hpp"
+#include "size_class_ladder.h"
 
 namespace mgkl {
     SizeClassTable::SizeClassTable() {

@@ -1,6 +1,8 @@
-#pragma once
+#ifndef MEMPOOL_SRC_SIZE_CLASS_TABLE_H_
+#define MEMPOOL_SRC_SIZE_CLASS_TABLE_H_
 
-#include "Common.hpp"
+
+#include "common.h"
 
 namespace mgkl {
     // Precomputed size-class table: tcmalloc-style geometric ladder
@@ -79,3 +81,6 @@ namespace mgkl {
         return g_sizeClassTable;
     }
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_SIZE_CLASS_TABLE_H_

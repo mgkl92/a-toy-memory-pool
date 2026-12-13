@@ -16,19 +16,19 @@ set(MEMPOOL_TABLE_SRC "" CACHE FILEPATH
 if(MEMPOOL_TABLE_SRC)
   set(MEMPOOL_LADDER_SRC ${MEMPOOL_TABLE_SRC})
 else()
-  set(MEMPOOL_LADDER_SRC src/SizeClassTableDefault.cpp)
+  set(MEMPOOL_LADDER_SRC src/size_class_table_default.cc)
 endif()
 
 add_library(${PROJECT_NAME} STATIC
-  src/ThreadCache.cpp
-  src/CentralCache.cpp
-  src/PageCache.cpp
-  src/PageMap.cpp
-  src/MetadataSlab.cpp
-  src/SizeClassTable.cpp
+  src/thread_cache.cc
+  src/central_cache.cc
+  src/page_cache.cc
+  src/page_map.cc
+  src/metadata_slab.cc
+  src/size_class_table.cc
   ${MEMPOOL_LADDER_SRC}
-  src/Pool.cpp
-  src/MemoryPool.cpp
+  src/pool.cc
+  src/memory_pool.cc
 )
 
 find_package(Threads REQUIRED)
@@ -43,9 +43,9 @@ option(MEMPOOL_BUILD_TOOLS "Build the tuning recommender" ON)
 if(MEMPOOL_BUILD_TOOLS)
   # pool_tune is standalone by design: it parses the dump format and must
   # not include or link anything from src/.
-  add_executable(pool_tune tools/PoolTune.cpp)
+  add_executable(pool_tune tools/pool_tune.cc)
 
-  add_executable(workload_demo tools/WorkloadDemo.cpp)
+  add_executable(workload_demo tools/workload_demo.cc)
   target_link_libraries(workload_demo PRIVATE ${PROJECT_NAME})
 endif()
 
@@ -64,30 +64,30 @@ if(MEMPOOL_BUILD_TESTS)
   include(GoogleTest)
 
   add_executable(mempool_tests
-    tests/test_page_cache.cpp
+    tests/test_page_cache.cc
   )
   target_link_libraries(mempool_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
   gtest_discover_tests(mempool_tests)
 
   add_executable(thread_cache_tests
-    tests/test_thread_cache.cpp
-    src/ThreadCache.cpp
-    src/MetadataSlab.cpp
-    src/PageMap.cpp
-    src/SizeClassTable.cpp
+    tests/test_thread_cache.cc
+    src/thread_cache.cc
+    src/metadata_slab.cc
+    src/page_map.cc
+    src/size_class_table.cc
     ${MEMPOOL_LADDER_SRC}
   )
   target_link_libraries(thread_cache_tests PRIVATE gtest gtest_main Threads::Threads)
   gtest_discover_tests(thread_cache_tests)
 
   add_executable(central_cache_tests
-    tests/test_central_cache.cpp
+    tests/test_central_cache.cc
   )
   target_link_libraries(central_cache_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
   gtest_discover_tests(central_cache_tests)
 
   add_executable(pool_tests
-    tests/test_memory_pool.cpp
+    tests/test_memory_pool.cc
   )
   target_link_libraries(pool_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
   gtest_discover_tests(pool_tests)
@@ -128,7 +128,7 @@ if(MEMPOOL_BUILD_BENCH)
       INSTALL_COMMAND make install)
   endif()
 
-  add_executable(mempool_bench bench/Bench.cpp)
+  add_executable(mempool_bench bench/bench.cc)
   target_link_libraries(mempool_bench PRIVATE ${PROJECT_NAME})
 
   if(MEMPOOL_BENCH_MIMALLOC)

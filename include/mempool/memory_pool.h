@@ -1,4 +1,6 @@
-#pragma once
+#ifndef MEMPOOL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+#define MEMPOOL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+
 
 #include <cstddef>
 
@@ -33,3 +35,5 @@ namespace mgkl {
         static bool DumpStats(const char * path);
     };
 } // namespace mgkl
+
+#endif  // MEMPOOL_INCLUDE_MEMPOOL_MEMORY_POOL_H_

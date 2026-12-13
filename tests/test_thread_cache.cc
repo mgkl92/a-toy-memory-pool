@@ -5,11 +5,11 @@
 #include <mutex>
 #include <thread>
 
-#include "CentralCache.hpp"
-#include "PageCache.hpp"
+#include "central_cache.h"
+#include "page_cache.h"
 
 #define private public
-#include "ThreadCache.hpp"
+#include "thread_cache.h"
 #undef private
 
 namespace {

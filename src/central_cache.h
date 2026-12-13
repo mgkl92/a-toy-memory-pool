@@ -1,9 +1,11 @@
-#pragma once
+#ifndef MEMPOOL_SRC_CENTRAL_CACHE_H_
+#define MEMPOOL_SRC_CENTRAL_CACHE_H_
 
-#include "Common.hpp"
-#include "SizeClassTable.hpp"
-#include "Span.hpp"
-#include "Stats.hpp"
+
+#include "common.h"
+#include "size_class_table.h"
+#include "span.h"
+#include "stats.h"
 #include <atomic>
 
 namespace mgkl {
@@ -41,3 +43,6 @@ namespace mgkl {
         PoolStats & stats_;
     };
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_CENTRAL_CACHE_H_

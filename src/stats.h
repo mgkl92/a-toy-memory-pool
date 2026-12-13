@@ -1,7 +1,9 @@
-#pragma once
+#ifndef MEMPOOL_SRC_STATS_H_
+#define MEMPOOL_SRC_STATS_H_
 
-#include "MetadataSlab.hpp"
-#include "SizeClassTable.hpp"
+
+#include "metadata_slab.h"
+#include "size_class_table.h"
 
 #ifndef MEMPOOL_STATS
 #define MEMPOOL_STATS 1
@@ -317,3 +319,6 @@ namespace mgkl {
         std::atomic<uint64_t> unmappedBytes_;
     };
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_STATS_H_

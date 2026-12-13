@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "MemoryPool.hpp"
-#include "Pool.hpp"
+#include "mempool/memory_pool.h"
+#include "pool.h"
 
 #include <csignal>
 #include <cstdint>

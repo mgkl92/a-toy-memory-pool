@@ -1,6 +1,8 @@
-#pragma once
+#ifndef MEMPOOL_SRC_SIZE_CLASS_LADDER_H_
+#define MEMPOOL_SRC_SIZE_CLASS_LADDER_H_
 
-#include "SizeClassTable.hpp"
+
+#include "size_class_table.h"
 
 namespace mgkl {
     // The raw size-class table definition: what the pool was compiled with.
@@ -19,3 +21,6 @@ namespace mgkl {
 
     const SizeClassLadder & ActiveLadder();
 } // namespace mgkl
+
+
+#endif  // MEMPOOL_SRC_SIZE_CLASS_LADDER_H_
