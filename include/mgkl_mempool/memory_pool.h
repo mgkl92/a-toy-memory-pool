@@ -1,5 +1,5 @@
-#ifndef MEMPOOL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
-#define MEMPOOL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+#ifndef MGKL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+#define MGKL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
 
 
 #include <cstddef>
@@ -28,12 +28,12 @@ namespace mgkl {
         // Serialize the default pool's activity counters to `path` for
         // offline analysis (tools/PoolTune). This is the tuning workflow's
         // only library-side hook: collect during a tuning build
-        // (MEMPOOL_STATS=1), analyze outside the process, ship the
-        // production build with MEMPOOL_STATS=0. Format is versioned
+        // (MGKL_MEMPOOL_STATS=1), analyze outside the process, ship the
+        // production build with MGKL_MEMPOOL_STATS=0. Format is versioned
         // text; with instrumentation compiled out the file lists zero
         // traffic. Returns false if the file cannot be written.
         static bool DumpStats(const char * path);
     };
 } // namespace mgkl
 
-#endif  // MEMPOOL_INCLUDE_MEMPOOL_MEMORY_POOL_H_
+#endif  // MGKL_INCLUDE_MEMPOOL_MEMORY_POOL_H_

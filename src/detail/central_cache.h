@@ -1,5 +1,5 @@
-#ifndef MEMPOOL_SRC_CACHE_CENTRAL_CACHE_H_
-#define MEMPOOL_SRC_CACHE_CENTRAL_CACHE_H_
+#ifndef MGKL_SRC_CACHE_CENTRAL_CACHE_H_
+#define MGKL_SRC_CACHE_CENTRAL_CACHE_H_
 
 
 #include "base/common.h"
@@ -45,4 +45,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_CACHE_CENTRAL_CACHE_H_
+#endif  // MGKL_SRC_CACHE_CENTRAL_CACHE_H_

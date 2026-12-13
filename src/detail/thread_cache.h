@@ -1,5 +1,5 @@
-#ifndef MEMPOOL_SRC_CACHE_THREAD_CACHE_H_
-#define MEMPOOL_SRC_CACHE_THREAD_CACHE_H_
+#ifndef MGKL_SRC_CACHE_THREAD_CACHE_H_
+#define MGKL_SRC_CACHE_THREAD_CACHE_H_
 
 
 #include "detail/central_cache.h"
@@ -115,7 +115,7 @@ namespace mgkl {
         }
 
         bool QuarantineClaim(void * p) {
-#if !MEMPOOL_QUARANTINE
+#if !MGKL_MEMPOOL_QUARANTINE
             (void)p;
             return false;
 #else
@@ -129,7 +129,7 @@ namespace mgkl {
         }
 
         void QuarantineDrop(void * p) {
-#if MEMPOOL_QUARANTINE
+#if MGKL_MEMPOOL_QUARANTINE
             void * & slot = quarantine_[QuarantineBucket(p)];
             if (slot == p) {
                 slot = nullptr;
@@ -160,4 +160,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_CACHE_THREAD_CACHE_H_
+#endif  // MGKL_SRC_CACHE_THREAD_CACHE_H_

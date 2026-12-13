@@ -1,12 +1,12 @@
-#ifndef MEMPOOL_SRC_BASE_STATS_H_
-#define MEMPOOL_SRC_BASE_STATS_H_
+#ifndef MGKL_SRC_BASE_STATS_H_
+#define MGKL_SRC_BASE_STATS_H_
 
 
 #include "base/metadata_slab.h"
 #include "config/size_class_table.h"
 
-#ifndef MEMPOOL_STATS
-#define MEMPOOL_STATS 1
+#ifndef MGKL_MEMPOOL_STATS
+#define MGKL_MEMPOOL_STATS 1
 #endif
 
 #include <atomic>
@@ -81,7 +81,7 @@ namespace mgkl {
         }
 
         void OnAlloc(size_t i, size_t requested) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             PerClass & c = classes_[i];
             c.allocs.fetch_add(1, std::memory_order_relaxed);
             c.requestedBytes.fetch_add(requested, std::memory_order_relaxed);
@@ -91,14 +91,14 @@ namespace mgkl {
 #endif
         }
         void OnFree(size_t i) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             classes_[i].frees.fetch_add(1, std::memory_order_relaxed);
 #else
             (void)i;
 #endif
         }
         void OnCached(size_t i, uint64_t n) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             if (n == 0) {
                 return;
             }
@@ -113,7 +113,7 @@ namespace mgkl {
 #endif
         }
         void OnUncached(size_t i, uint64_t n) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             classes_[i].cached.fetch_sub(n, std::memory_order_relaxed);
 #else
             (void)i;
@@ -121,7 +121,7 @@ namespace mgkl {
 #endif
         }
         void OnRefill(size_t i, uint64_t batch) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             PerClass & c = classes_[i];
             c.refills.fetch_add(1, std::memory_order_relaxed);
             c.fetched.fetch_add(batch, std::memory_order_relaxed);
@@ -131,7 +131,7 @@ namespace mgkl {
 #endif
         }
         void OnDrain(size_t i, uint64_t n) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             PerClass & c = classes_[i];
             c.drains.fetch_add(1, std::memory_order_relaxed);
             c.returned.fetch_add(n, std::memory_order_relaxed);
@@ -143,7 +143,7 @@ namespace mgkl {
         }
         // Exit flush (thread death) is cleanup, not steady-state traffic.
         void OnFlush(size_t i, uint64_t n) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             PerClass & c = classes_[i];
             c.flushes.fetch_add(1, std::memory_order_relaxed);
             c.cached.fetch_sub(n, std::memory_order_relaxed);
@@ -154,7 +154,7 @@ namespace mgkl {
         }
 
         void Accumulate(StatsSnapshot & out) const {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             for (size_t i = 0; i < SizeClassTable::kMaxClasses; ++i) {
                 const PerClass & c = classes_[i];
                 out.allocs[i] += c.allocs.load(std::memory_order_relaxed);
@@ -236,7 +236,7 @@ namespace mgkl {
 
         // Pool-level events were never per-thread traffic; keep them shared.
         void OnLargeAlloc(size_t requested) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             Bump(largeAllocs_);
             Add(largeRequestedBytes_, requested);
 #else
@@ -244,27 +244,27 @@ namespace mgkl {
 #endif
         }
         void OnLargeFree() {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             Bump(largeFrees_);
 #endif
         }
         void OnSpanAcquired() {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             Bump(spansAcquired_);
 #endif
         }
         void OnSpanReleased() {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             Bump(spansReleased_);
 #endif
         }
         void OnMmap() {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             Bump(mmaps_);
 #endif
         }
         void OnMunmap(size_t bytes) {
-#if MEMPOOL_STATS
+#if MGKL_MEMPOOL_STATS
             Bump(unmmaps_);
             Add(unmappedBytes_, bytes);
 #else
@@ -321,4 +321,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_BASE_STATS_H_
+#endif  // MGKL_SRC_BASE_STATS_H_

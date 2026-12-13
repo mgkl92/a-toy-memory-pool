@@ -1,13 +1,13 @@
-#ifndef MEMPOOL_SRC_BASE_COMMON_H_
-#define MEMPOOL_SRC_BASE_COMMON_H_
+#ifndef MGKL_SRC_BASE_COMMON_H_
+#define MGKL_SRC_BASE_COMMON_H_
 
 
 #include <cstddef>
 #include <atomic>
 #include <array>
 
-#ifndef MEMPOOL_QUARANTINE
-#define MEMPOOL_QUARANTINE 1
+#ifndef MGKL_MEMPOOL_QUARANTINE
+#define MGKL_MEMPOOL_QUARANTINE 1
 #endif
 
 namespace mgkl {
@@ -63,4 +63,4 @@ namespace mgkl {
 
 } // namespace mgkl
 
-#endif  // MEMPOOL_SRC_BASE_COMMON_H_
+#endif  // MGKL_SRC_BASE_COMMON_H_

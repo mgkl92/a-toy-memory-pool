@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "mempool/memory_pool.h"
+#include "mgkl_mempool/memory_pool.h"
 #include "pool.h"
 
 #include <csignal>
@@ -96,7 +96,7 @@ TEST(MemoryPool, pool_instances_are_independent) {
 
 TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
     using namespace mgkl;
-#if !MEMPOOL_STATS
+#if !MGKL_MEMPOOL_STATS
     GTEST_SKIP() << "instrumentation compiled out";
 #else
 
@@ -247,7 +247,7 @@ namespace {
 } // namespace
 
 TEST(MemoryPool, quarantine_aborts_on_double_free) {
-#if !MEMPOOL_QUARANTINE
+#if !MGKL_MEMPOOL_QUARANTINE
     GTEST_SKIP() << "quarantine compiled out";
 #else
     EXPECT_EXIT(doubleFreeImmediate(), ::testing::KilledBySignal(SIGABRT), "double free");
@@ -255,7 +255,7 @@ TEST(MemoryPool, quarantine_aborts_on_double_free) {
 }
 
 TEST(MemoryPool, quarantine_aborts_on_interleaved_double_free) {
-#if !MEMPOOL_QUARANTINE
+#if !MGKL_MEMPOOL_QUARANTINE
     GTEST_SKIP() << "quarantine compiled out";
 #else
     EXPECT_EXIT(doubleFreeInterleaved(), ::testing::KilledBySignal(SIGABRT), "double free");
@@ -263,7 +263,7 @@ TEST(MemoryPool, quarantine_aborts_on_interleaved_double_free) {
 }
 
 TEST(MemoryPool, quarantine_allows_free_after_reallocation) {
-#if !MEMPOOL_QUARANTINE
+#if !MGKL_MEMPOOL_QUARANTINE
     GTEST_SKIP() << "quarantine compiled out";
 #else
     EXPECT_EXIT(legitReuse(), ::testing::ExitedWithCode(0), "");
@@ -271,7 +271,7 @@ TEST(MemoryPool, quarantine_allows_free_after_reallocation) {
 }
 
 TEST(MemoryPool, quarantine_covers_large_objects) {
-#if !MEMPOOL_QUARANTINE
+#if !MGKL_MEMPOOL_QUARANTINE
     GTEST_SKIP() << "quarantine compiled out";
 #else
     EXPECT_EXIT(doubleFreeLarge(), ::testing::KilledBySignal(SIGABRT), "double free");
@@ -416,7 +416,7 @@ TEST(MemoryPool, alignment_contract_holds_for_every_return) {
 
 TEST(MemoryPool, stats_merge_across_threads) {
     using namespace mgkl;
-#if !MEMPOOL_STATS
+#if !MGKL_MEMPOOL_STATS
     GTEST_SKIP() << "instrumentation compiled out";
 #else
 
@@ -458,7 +458,7 @@ TEST(MemoryPool, stats_merge_across_threads) {
 
 TEST(MemoryPool, dump_stats_writes_parseable_file) {
     using namespace mgkl;
-#if !MEMPOOL_STATS
+#if !MGKL_MEMPOOL_STATS
     GTEST_SKIP() << "instrumentation compiled out";
 #else
 

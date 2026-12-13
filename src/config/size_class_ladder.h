@@ -1,5 +1,5 @@
-#ifndef MEMPOOL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
-#define MEMPOOL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
+#ifndef MGKL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
+#define MGKL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
 
 
 #include "config/size_class_table.h"
@@ -9,7 +9,7 @@ namespace mgkl {
     // SizeClassTable (lookup structures, index grid) is always the library;
     // this ladder is the injectable part. Exactly one translation unit
     // defines ActiveLadder(): the default geometric ladder, or a generated
-    // one swapped in via MEMPOOL_TABLE_SRC at configure time. Pool tuning
+    // one swapped in via MGKL_MEMPOOL_TABLE_SRC at configure time. Pool tuning
     // ships as a build input, not a code edit.
     struct SizeClassLadder {
         size_t count;
@@ -23,4 +23,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
+#endif  // MGKL_SRC_CONFIG_SIZE_CLASS_LADDER_H_

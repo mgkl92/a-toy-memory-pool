@@ -1,20 +1,20 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(MemoryPool LANGUAGES CXX)
+project(mgkl_mempool LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 include_directories(include src)
 
-set(MEMPOOL_QUARANTINE "1" CACHE STRING "Compile double-free quarantine (0/1)")
-set(MEMPOOL_STATS "1" CACHE STRING "Compile activity counters (0/1)")
+set(MGKL_MEMPOOL_QUARANTINE "1" CACHE STRING "Compile double-free quarantine (0/1)")
+set(MGKL_MEMPOOL_STATS "1" CACHE STRING "Compile activity counters (0/1)")
 
-set(MEMPOOL_TABLE_SRC "" CACHE FILEPATH
+set(MGKL_MEMPOOL_TABLE_SRC "" CACHE FILEPATH
     "Translation unit defining ActiveLadder(); empty selects the default ladder")
 
-if(MEMPOOL_TABLE_SRC)
-  set(MEMPOOL_LADDER_SRC ${MEMPOOL_TABLE_SRC})
+if(MGKL_MEMPOOL_TABLE_SRC)
+  set(MEMPOOL_LADDER_SRC ${MGKL_MEMPOOL_TABLE_SRC})
 else()
   set(MEMPOOL_LADDER_SRC src/config/size_class_table_default.cc)
 endif()
@@ -34,13 +34,13 @@ add_library(${PROJECT_NAME} STATIC
 find_package(Threads REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
 target_compile_definitions(${PROJECT_NAME} PUBLIC
-  MEMPOOL_QUARANTINE=${MEMPOOL_QUARANTINE}
-  MEMPOOL_STATS=${MEMPOOL_STATS})
+  MGKL_MEMPOOL_QUARANTINE=${MGKL_MEMPOOL_QUARANTINE}
+  MGKL_MEMPOOL_STATS=${MGKL_MEMPOOL_STATS})
 
-option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
-option(MEMPOOL_BUILD_TOOLS "Build the tuning recommender" ON)
+option(MGKL_MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
+option(MGKL_MEMPOOL_BUILD_TOOLS "Build the tuning recommender" ON)
 
-if(MEMPOOL_BUILD_TOOLS)
+if(MGKL_MEMPOOL_BUILD_TOOLS)
   # pool_tune is standalone by design: it parses the dump format and must
   # not include or link anything from src/.
   add_executable(pool_tune tools/pool_tune.cc)
@@ -49,7 +49,7 @@ if(MEMPOOL_BUILD_TOOLS)
   target_link_libraries(workload_demo PRIVATE ${PROJECT_NAME})
 endif()
 
-if(MEMPOOL_BUILD_TESTS)
+if(MGKL_MEMPOOL_BUILD_TESTS)
   enable_testing()
 
   # googletest v1.12.0 is the last release that builds under C++11.
@@ -93,15 +93,15 @@ if(MEMPOOL_BUILD_TESTS)
   gtest_discover_tests(pool_tests)
 endif()
 
-option(MEMPOOL_BUILD_BENCH "Build the allocator benchmark" OFF)
+option(MGKL_MEMPOOL_BUILD_BENCH "Build the allocator benchmark" OFF)
 
-if(MEMPOOL_BUILD_BENCH)
+if(MGKL_MEMPOOL_BUILD_BENCH)
   include(FetchContent)
 
-  option(MEMPOOL_BENCH_MIMALLOC "Benchmark against mimalloc" ON)
-  option(MEMPOOL_BENCH_JEMALLOC "Benchmark against jemalloc" ON)
+  option(MGKL_MEMPOOL_BENCH_MIMALLOC "Benchmark against mimalloc" ON)
+  option(MGKL_MEMPOOL_BENCH_JEMALLOC "Benchmark against jemalloc" ON)
 
-  if(MEMPOOL_BENCH_MIMALLOC)
+  if(MGKL_MEMPOOL_BENCH_MIMALLOC)
     set(MI_STATIC ON CACHE BOOL "" FORCE)
     set(MI_SECURE OFF CACHE BOOL "" FORCE)
     set(MI_OVERRIDE OFF CACHE BOOL "" FORCE)
@@ -112,7 +112,7 @@ if(MEMPOOL_BUILD_BENCH)
     FetchContent_MakeAvailable(mimalloc)
   endif()
 
-  if(MEMPOOL_BENCH_JEMALLOC)
+  if(MGKL_MEMPOOL_BENCH_JEMALLOC)
     include(ExternalProject)
     set(JEMALLOC_STAGE ${CMAKE_CURRENT_BINARY_DIR}/jemalloc_ep/stage)
     # Release tarball carries a generated configure, so autogen is not needed.
@@ -131,12 +131,12 @@ if(MEMPOOL_BUILD_BENCH)
   add_executable(mempool_bench bench/bench.cc)
   target_link_libraries(mempool_bench PRIVATE ${PROJECT_NAME})
 
-  if(MEMPOOL_BENCH_MIMALLOC)
+  if(MGKL_MEMPOOL_BENCH_MIMALLOC)
     target_compile_definitions(mempool_bench PRIVATE MEMPOOL_WITH_MIMALLOC=1)
     target_link_libraries(mempool_bench PRIVATE mimalloc)
   endif()
 
-  if(MEMPOOL_BENCH_JEMALLOC)
+  if(MGKL_MEMPOOL_BENCH_JEMALLOC)
     add_dependencies(mempool_bench jemalloc)
     target_compile_definitions(mempool_bench PRIVATE MEMPOOL_WITH_JEMALLOC=1)
     target_include_directories(mempool_bench PRIVATE ${JEMALLOC_STAGE}/include)

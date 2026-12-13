@@ -6,7 +6,7 @@
 // It exists so the analyzer has something to chew on without the library
 // exposing anything beyond the public header.
 
-#include "mempool/memory_pool.h"
+#include "mgkl_mempool/memory_pool.h"
 
 #include <chrono>
 #include <cmath>

@@ -1,5 +1,5 @@
-#ifndef MEMPOOL_SRC_BASE_METADATA_SLAB_H_
-#define MEMPOOL_SRC_BASE_METADATA_SLAB_H_
+#ifndef MGKL_SRC_BASE_METADATA_SLAB_H_
+#define MGKL_SRC_BASE_METADATA_SLAB_H_
 
 
 #include <cstddef>
@@ -48,4 +48,4 @@ namespace mgkl
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_BASE_METADATA_SLAB_H_
+#endif  // MGKL_SRC_BASE_METADATA_SLAB_H_

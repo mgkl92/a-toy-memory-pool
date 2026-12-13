@@ -1,5 +1,5 @@
-#ifndef MEMPOOL_SRC_PAGE_PAGE_MAP_H_
-#define MEMPOOL_SRC_PAGE_PAGE_MAP_H_
+#ifndef MGKL_SRC_PAGE_PAGE_MAP_H_
+#define MGKL_SRC_PAGE_PAGE_MAP_H_
 
 
 #include "base/common.h"
@@ -66,4 +66,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_PAGE_PAGE_MAP_H_
+#endif  // MGKL_SRC_PAGE_PAGE_MAP_H_
