@@ -79,7 +79,79 @@ namespace {
         return d(rng);
     }
 
+    // --- realistic application-shaped patterns --------------------
+
+    // JSON -> DOM: many tiny numbers/keys, medium strings, container nodes,
+    // a rare long text value. Hot tail dominated by small classes.
+    size_t pickJson(std::mt19937 & rng) {
+        static const size_t w[] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
+        static const int   freq[] = {14, 22, 18, 16, 10, 8, 6, 4, 2};  // ~200 total
+        std::uniform_int_distribution<int> d(0, 199);
+        int r = d(rng), acc = 0;
+        for (size_t i = 0; i < 9; ++i) {
+            acc += freq[i];
+            if (r < acc) {
+                return w[i];
+            }
+        }
+        return 4096;  // rare long string/number blob
+    }
+
+    // Entity-component system: small fixed component records churn hard;
+    // occasional mesh/texture handles are mid-size.
+    size_t pickEcs(std::mt19937 & rng) {
+        std::uniform_int_distribution<int> d(0, 99);
+        const int r = d(rng);
+        if (r < 40) return 16;
+        if (r < 70) return 32;
+        if (r < 85) return 64;
+        if (r < 95) return 128;
+        if (r < 98) return 8192;   // mesh handle
+        return 65536;              // texture atlas
+    }
+
+    // HTTP request handling: header strings, one MTU-sized recv buffer, and
+    // a log-normal response body spanning a wide byte range.
+    size_t pickWeb(std::mt19937 & rng) {
+        std::uniform_int_distribution<int> d(0, 99);
+        const int r = d(rng);
+        if (r < 25) return 24;      // interned short key
+        if (r < 45) return 40;      // url segment
+        if (r < 60) return 56;      // header value
+        if (r < 85) return 1536;    // recv buffer (MTU)
+        std::uniform_real_distribution<double> u(0.0, 1.0);
+        return static_cast<size_t>(1024.0 * std::exp(u(rng) * std::log(64.0))); // 1K..64K body
+    }
+
+    // LRU cache of blobs: key + node live together, values cluster at a few
+    // sizes. High churn against a bounded working set.
+    size_t pickLru(std::mt19937 & rng) {
+        std::uniform_int_distribution<int> d(0, 99);
+        const int r = d(rng);
+        if (r < 30) return 24;
+        if (r < 55) return 40;
+        if (r < 75) return 48;
+        if (r < 90) return 512;
+        if (r < 97) return 4096;
+        return 16384;
+    }
+
+    // Particle simulation: uniform AoS records (the hot path) plus periodic
+    // huge force-field grids that stress the page/span layer.
+    size_t pickParticle(std::mt19937 & rng) {
+        std::uniform_int_distribution<int> d(0, 999);
+        const int r = d(rng);
+        if (r < 985) return 64;              // particle record
+        if (r < 995) return 262144;          // 256K field slab (span boundary)
+        return 1048576;                       // 1M field slab
+    }
+
     const Workload kWorkloads[] = {
+        {"json-dom", "JSON->DOM: 8..256 weighted + rare 4K", 200, 0.55, pickJson},
+        {"ecs", "ECS: 16/32/64/128 components + mesh/texture", 150, 0.5, pickEcs},
+        {"web", "HTTP: header sizes + 1536 recv + 1K..64K body", 60, 0.5, pickWeb},
+        {"lru-cache", "LRU: keys+nodes 24/40/48 + 512/4K/16K values", 500, 0.52, pickLru},
+        {"particle", "particles 64 + periodic 256K/1M grids", 40, 0.45, pickParticle},
         {"hot-small", "85% 24B, 15% 96B", 24, 0.52, pickHotSmall},
         {"skew-frag", "70% 33B, 1% 65000B, rest 400B", 32, 0.55, pickSkewFrag},
         {"spiky", "75% 24B, 12% 24100B, 1% 61000B, 12% bg", 16, 0.55, pickSpiky},

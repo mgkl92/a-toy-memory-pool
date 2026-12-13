@@ -75,7 +75,90 @@ namespace {
     }
 
     const size_t kChurnSet = 32;
+    const size_t kWebSet = 40;
+    const size_t kJsonSet = 200;
+    const size_t kEcsSet = 150;
+    const size_t kLruSet = 500;
+    const size_t kParticleSet = 40;
+
+    size_t liveSetFor(const char * workload) {
+        if (std::strcmp(workload, "json-dom") == 0) return kJsonSet;
+        if (std::strcmp(workload, "ecs") == 0) return kEcsSet;
+        if (std::strcmp(workload, "web") == 0) return kWebSet;
+        if (std::strcmp(workload, "lru-cache") == 0) return kLruSet;
+        if (std::strcmp(workload, "particle") == 0) return kParticleSet;
+        if (std::strcmp(workload, "small-multi") == 0) return 200;
+        if (std::strcmp(workload, "s64-live") == 0) return 200;
+        return kChurnSet;
+    }
     const size_t kMixedSizes[5] = {16, 64, 256, 1024, 4096};
+
+    // App-shaped distributions (mirror tools/WorkloadDemo intent, but drawn
+    // from the same split-mix stream so every backend sees identical size
+    // sequences).
+
+    size_t pickJson(uint64_t & rng) {  // JSON -> DOM
+        static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
+        static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};
+        const uint64_t r = splitMix64(rng) % 200;
+        unsigned acc = 0;
+        for (size_t i = 0; i < 9; ++i) {
+            acc += static_cast<unsigned>(freq[i]);
+            if (r < acc) {
+                return w[i];
+            }
+        }
+        return 4096;
+    }
+
+    size_t pickEcs(uint64_t & rng) {   // entity-component system
+        const uint64_t r = splitMix64(rng) % 100;
+        if (r < 40) return 16;
+        if (r < 70) return 32;
+        if (r < 85) return 64;
+        if (r < 95) return 128;
+        if (r < 98) return 8192;
+        return 65536;
+    }
+
+    size_t pickWeb(uint64_t & rng) {   // request buffers + log-bucketed bodies
+        const uint64_t r = splitMix64(rng) % 100;
+        if (r < 25) return 24;
+        if (r < 45) return 40;
+        if (r < 60) return 56;
+        if (r < 85) return 1536;
+        const uint64_t k = splitMix64(rng) % 6;   // 1K..32K, no libm on the path
+        return 1024ull << k;
+    }
+
+    size_t pickLru(uint64_t & rng) {
+        const uint64_t r = splitMix64(rng) % 100;
+        if (r < 30) return 24;
+        if (r < 55) return 40;
+        if (r < 75) return 48;
+        if (r < 90) return 512;
+        if (r < 97) return 4096;
+        return 16384;
+    }
+
+    size_t pickSmallMulti(uint64_t & rng) {  // json small classes, no 4K tail
+        static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
+        static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};
+        const uint64_t r = splitMix64(rng) % 200;
+        unsigned acc = 0;
+        for (size_t i = 0; i < 9; ++i) {
+            acc += static_cast<unsigned>(freq[i]);
+            if (r < acc) return w[i];
+        }
+        return w[8];
+    }
+
+    size_t pickParticle(uint64_t & rng) {
+        const uint64_t r = splitMix64(rng) % 1000;
+        if (r < 985) return 64;
+        if (r < 995) return 262144;
+        return 1048576;
+    }
 
     size_t requestSize(const char * workload, size_t op, uint64_t & rng) {
         if (std::strcmp(workload, "small64") == 0) {
@@ -86,6 +169,27 @@ namespace {
         }
         if (std::strcmp(workload, "churn") == 0) {
             return 1 + static_cast<size_t>(splitMix64(rng) % 512);
+        }
+        if (std::strcmp(workload, "json-dom") == 0) {
+            return pickJson(rng);
+        }
+        if (std::strcmp(workload, "ecs") == 0) {
+            return pickEcs(rng);
+        }
+        if (std::strcmp(workload, "web") == 0) {
+            return pickWeb(rng);
+        }
+        if (std::strcmp(workload, "lru-cache") == 0) {
+            return pickLru(rng);
+        }
+        if (std::strcmp(workload, "particle") == 0) {
+            return pickParticle(rng);
+        }
+        if (std::strcmp(workload, "small-multi") == 0) {
+            return pickSmallMulti(rng);
+        }
+        if (std::strcmp(workload, "s64-live") == 0) {
+            return 64;
         }
         return 512 * 1024; // large
     }
@@ -98,10 +202,18 @@ namespace {
     void runWorker(const Backend & b, const char * workload, long ops,
                    unsigned seed, WorkerResult * out) {
         uint64_t rng = 0x243f6a8885a308d3ull ^ (seed * 0x9e3779b97f4a7c15ull);
-        const bool churn = std::strcmp(workload, "churn") == 0;
+        const size_t setCap = liveSetFor(workload);
+        const bool bounded = std::strcmp(workload, "churn") == 0 ||
+                             std::strcmp(workload, "small-multi") == 0 ||
+                             std::strcmp(workload, "s64-live") == 0 ||
+                             std::strcmp(workload, "json-dom") == 0 ||
+                             std::strcmp(workload, "ecs") == 0 ||
+                             std::strcmp(workload, "web") == 0 ||
+                             std::strcmp(workload, "lru-cache") == 0 ||
+                             std::strcmp(workload, "particle") == 0;
         std::vector<void *> live;
-        if (churn) {
-            live.assign(kChurnSet, nullptr);
+        if (bounded) {
+            live.assign(setCap, nullptr);
         }
 
         const auto t0 = std::chrono::steady_clock::now();
@@ -113,8 +225,8 @@ namespace {
                 ++nulls;
                 continue;
             }
-            if (churn) {
-                void *& slot = live[static_cast<size_t>(op) % kChurnSet];
+            if (bounded) {
+                void *& slot = live[static_cast<size_t>(op) % setCap];
                 if (slot != nullptr) {
                     b.freeFn(slot);
                 }
@@ -124,7 +236,7 @@ namespace {
             }
         }
 
-        if (churn) {
+        if (bounded) {
             for (size_t i = 0; i < live.size(); ++i) {
                 if (live[i] != nullptr) {
                     b.freeFn(live[i]);
@@ -163,7 +275,7 @@ int main(int argc, char ** argv) {
         for (size_t i = 0; i < sizeof(backends) / sizeof(backends[0]); ++i) {
             std::printf(" %s", backends[i].name);
         }
-        std::printf("\nworkloads: small64 mixed churn large\n");
+        std::printf("\nworkloads: small64 mixed churn large json-dom ecs web lru-cache particle\n");
         return 2;
     }
 
