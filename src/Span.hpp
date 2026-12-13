@@ -18,6 +18,11 @@ struct Span {
     bool isFree;
     Span * next;
     Span * prev;
+
+    // Which PageCache free bucket currently holds this span (-1 when none).
+    // Kept on the record because a carved remainder may be stored in a
+    // higher bucket than its natural size class.
+    int bucket;
 };
 
 } // namespace mgkl

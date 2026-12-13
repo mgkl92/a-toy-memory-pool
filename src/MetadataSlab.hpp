@@ -1,15 +1,17 @@
 #pragma once
 
 #include <cstddef>
+#include <mutex>
 
 namespace mgkl
 {
     // Fixed-size record allocator backed by anonymous mappings. Blocks are
     // bump-allocated and released records go on a singly linked free list.
-    // Must not be called with the same lock held twice; the owner (PageCache)
-    // serializes access. acquire() returns nullptr only if a new block cannot
-    // be mapped. Blocks are never returned to the OS; the ceiling is one
-    // block per recordSize * records-lived-so-far, i.e. tiny.
+    // Self-locking: PageCache sharded its single mutex, so the slab can no
+    // longer assume one external serializer. Lock order is bucket -> slab;
+    // the slab never calls back into the page cache. acquire() returns
+    // nullptr only if a new block cannot be mapped. Blocks are never
+    // returned to the OS; the ceiling is tiny.
     class MetadataSlab
     {
     public:
@@ -19,10 +21,7 @@ namespace mgkl
 
         void release(void *record);
 
-        size_t blocks() const
-        {
-            return blockCount_;
-        }
+        size_t blocks() const;
 
     private:
         static const size_t kBlockSize = 64 * 1024;
@@ -41,5 +40,7 @@ namespace mgkl
         FreeNode *free_; // the head of returned records
 
         size_t blockCount_; // the count of allocated blocks by `mmap`
+
+        mutable std::mutex mutex_;
     };
 } // namespace mgkl

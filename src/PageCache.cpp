@@ -3,16 +3,76 @@
 #include <sys/mman.h>
 
 namespace mgkl {
-    static const size_t MAX_FREE_BYTES = 8 * 1024 * 1024;
+    namespace {
+        const size_t MAX_FREE_BYTES = 8 * 1024 * 1024;  // ceiling for idle cached pages
+    }
+
+    size_t PageCache::bucketIndex(size_t npages) {
+        size_t n = npages >> 3;  // 8-page granularity
+        size_t b = 0;
+        while (n >>= 1) {
+            ++b;
+        }
+        return b < kBucketCount ? b : kBucketCount - 1;
+    }
+
+    void PageCache::linkFree(Bucket & bucket, Span * span) {
+        span->isFree = true;
+        span->prev = nullptr;
+        span->next = bucket.freeSpans[span->pages];
+
+        if (span->next != nullptr) {
+            span->next->prev = span;
+        }
+
+        bucket.freeSpans[span->pages] = span;
+        bucket.bytes += span->pages * PAGE_SIZE;
+        totalBytes_.fetch_add(span->pages * PAGE_SIZE, std::memory_order_relaxed);
+    }
+
+    void PageCache::unlinkFree(Bucket & bucket, Span * span) {
+        auto it = bucket.freeSpans.find(span->pages);
+
+        if (it == bucket.freeSpans.end()) {
+            return;
+        }
+
+        if (span->prev != nullptr) {
+            span->prev->next = span->next;
+        } else {
+            it->second = span->next;
+        }
+
+        if (span->next != nullptr) {
+            span->next->prev = span->prev;
+        }
+
+        if (it->second == nullptr) {
+            bucket.freeSpans.erase(it);
+        }
+
+        const size_t bytes = span->pages * PAGE_SIZE;
+        bucket.bytes = bucket.bytes >= bytes ? bucket.bytes - bytes : 0;
+        totalBytes_.fetch_sub(bytes, std::memory_order_relaxed);
+        span->next = nullptr;
+        span->prev = nullptr;
+    }
 
     Span * PageCache::allocateSpan(size_t npages) {
-        std::lock_guard<std::mutex> lock(mutex_);
+        // Exact class first, then larger ones: at most one bucket lock is
+        // held at a time, so concurrent requests on different classes never
+        // queue behind each other.
+        for (size_t b = bucketIndex(npages); b < kBucketCount; ++b) {
+            Bucket & bucket = buckets_[b];
+            std::lock_guard<std::mutex> lock(bucket.mutex);
 
-        auto it = freeSpans_.lower_bound(npages);
-        if (it != freeSpans_.end()) {
+            auto it = bucket.freeSpans.lower_bound(npages);
+            if (it == bucket.freeSpans.end()) {
+                continue;
+            }
+
             Span * span = it->second;
-            unlinkFreeLocked(span);
-            span->isFree = false;
+            unlinkFree(bucket, span);
 
             if (span->pages > npages) {
                 Span * tail = static_cast<Span *>(spans_.acquire());
@@ -24,21 +84,25 @@ namespace mgkl {
                     tail->freeCount = 0;
                     tail->freeList = nullptr;
                     tail->sizeClass = 0;
-                    tail->isFree = true;
                     tail->next = nullptr;
                     tail->prev = nullptr;
+                    tail->bucket = static_cast<int>(b);  // stays in this bucket
 
                     span->pages = npages;
                     pageMap_.setRange(tail);
-                    linkFreeLocked(tail);
+                    linkFree(bucket, tail);
                 }
             }
 
+            span->isFree = false;
+            span->bucket = -1;
             return span;
         }
 
+        // Fresh mapping outside every bucket lock: concurrent misses grow
+        // the address space in parallel instead of serializing.
         void * memory = systemAlloc(npages);
-        if (!memory) {
+        if (memory == nullptr) {
             return nullptr;
         }
 
@@ -60,102 +124,88 @@ namespace mgkl {
         span->isFree = false;
         span->next = nullptr;
         span->prev = nullptr;
+        span->bucket = -1;
 
         pageMap_.setRange(span);
         return span;
     }
 
     void PageCache::deallocateSpan(Span * span) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        deallocateSpanLocked(span);
+        span->isFree = true;
+
+        const size_t b = bucketIndex(span->pages);
+        Bucket & bucket = buckets_[b];
+
+        {
+            std::lock_guard<std::mutex> lock(bucket.mutex);
+            span->bucket = static_cast<int>(b);
+
+            void * nextAddr = static_cast<char *>(span->base) + span->pages * PAGE_SIZE;
+            Span * nextSpan = pageMap_.get(nextAddr);
+
+            // Merge only while the combined span stays in this bucket.
+            // A grown span stored BELOW its natural bucket would be missed
+            // by requests scanning from that natural bucket upward; staying
+            // within b keeps the invariant that stored spans live at or
+            // above their natural bucket (carved remainders are the "above"
+            // case and remain findable by smaller requests scanning up).
+            if (nextSpan != nullptr && nextSpan->isFree &&
+                nextSpan->bucket == static_cast<int>(b) &&
+                bucketIndex(span->pages + nextSpan->pages) == b) {
+                unlinkFree(bucket, nextSpan);
+                pageMap_.clearRange(nextSpan);
+
+                span->pages += nextSpan->pages;
+                pageMap_.setRange(span);
+
+                nextSpan->bucket = -1;
+                spans_.release(nextSpan);
+            }
+
+            linkFree(bucket, span);
+        }
+
+        if (totalBytes_.load(std::memory_order_relaxed) > MAX_FREE_BYTES) {
+            trimTo(MAX_FREE_BYTES);
+        }
     }
 
     void PageCache::releaseFreeSpans(size_t keepBytes) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        trimLocked(keepBytes);
+        trimTo(keepBytes);
     }
 
-    size_t PageCache::freeBytes() {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return freeBytes_;
-    }
+    void PageCache::trimTo(size_t keepBytes) {
+        // Largest-first across buckets: high buckets hold the big spans, so
+        // trimming there returns the most address space per unmap.
+        for (size_t b = kBucketCount; b-- > 0;) {
+            Bucket & bucket = buckets_[b];
 
-    void PageCache::linkFreeLocked(Span * span) {
-        span->isFree = true;
-        span->prev = nullptr;
-        span->next = freeSpans_[span->pages];
+            while (totalBytes_.load(std::memory_order_relaxed) > keepBytes) {
+                void * spanBase = nullptr;
+                size_t bytes = 0;
+                Span * span = nullptr;
 
-        if (span->next != nullptr) {
-            span->next->prev = span;
-        }
+                {
+                    std::lock_guard<std::mutex> lock(bucket.mutex);
+                    if (bucket.freeSpans.empty()) {
+                        break;
+                    }
 
-        freeSpans_[span->pages] = span;
-        freeBytes_ += span->pages * PAGE_SIZE;
-    }
+                    auto it = bucket.freeSpans.end();
+                    --it;
+                    span = it->second;
+                    bytes = span->pages * PAGE_SIZE;
+                    spanBase = span->base;
 
-    void PageCache::unlinkFreeLocked(Span * span) {
-        auto it = freeSpans_.find(span->pages);
+                    unlinkFree(bucket, span);
+                    pageMap_.clearRange(span);
+                    span->bucket = -1;
+                }
 
-        if (it != freeSpans_.end()) {
-            if (span->prev != nullptr) {
-                span->prev->next = span->next;
-            } else {
-                it->second = span->next;
+                munmap(spanBase, bytes);
+                stats_.OnMunmap(bytes);
+                spans_.release(span);
             }
-
-            if (span->next != nullptr) {
-                span->next->prev = span->prev;
-            }
-
-            if (it->second == nullptr) {
-                freeSpans_.erase(it);
-            }
-
-            size_t bytes = span->pages * PAGE_SIZE;
-            freeBytes_ = freeBytes_ >= bytes ? freeBytes_ - bytes : 0;
-        }
-
-        span->next = nullptr;
-        span->prev = nullptr;
-    }
-
-    void PageCache::deallocateSpanLocked(Span * span) {
-        span->isFree = true;
-
-        void * nextAddr = static_cast<char *>(span->base) + span->pages * PAGE_SIZE;
-        Span * nextSpan = pageMap_.get(nextAddr);
-
-        if (nextSpan != nullptr && nextSpan->isFree) {
-            unlinkFreeLocked(nextSpan);
-            pageMap_.clearRange(nextSpan);
-
-            span->pages += nextSpan->pages;
-            pageMap_.setRange(span);
-
-            spans_.release(nextSpan);
-        }
-
-        linkFreeLocked(span);
-
-        if (freeBytes_ > MAX_FREE_BYTES) {
-            trimLocked(MAX_FREE_BYTES);
-        }
-    }
-
-    void PageCache::trimLocked(size_t keepBytes) {
-        while (freeBytes_ > keepBytes && !freeSpans_.empty()) {
-            auto it = freeSpans_.end();
-            --it;
-
-            Span * span = it->second;
-            size_t bytes = span->pages * PAGE_SIZE;
-            void * spanBase = span->base;
-
-            unlinkFreeLocked(span);
-            pageMap_.clearRange(span);
-            spans_.release(span);
-            munmap(spanBase, bytes);
-            stats_.OnMunmap(bytes);
         }
     }
 
