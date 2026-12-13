@@ -7,6 +7,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 include_directories(include src)
 
+set(MEMPOOL_QUARANTINE "1" CACHE STRING "Compile double-free quarantine (0/1)")
+set(MEMPOOL_STATS "1" CACHE STRING "Compile activity counters (0/1)")
+
 add_library(${PROJECT_NAME} STATIC
   src/ThreadCache.cpp
   src/CentralCache.cpp
@@ -20,6 +23,9 @@ add_library(${PROJECT_NAME} STATIC
 
 find_package(Threads REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
+target_compile_definitions(${PROJECT_NAME} PUBLIC
+  MEMPOOL_QUARANTINE=${MEMPOOL_QUARANTINE}
+  MEMPOOL_STATS=${MEMPOOL_STATS})
 
 option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
 option(MEMPOOL_BUILD_TOOLS "Build the tuning recommender" ON)
@@ -62,4 +68,55 @@ if(MEMPOOL_BUILD_TESTS)
   )
   target_link_libraries(pool_tests PRIVATE ${PROJECT_NAME})
   add_test(NAME pool_tests COMMAND pool_tests)
+endif()
+
+option(MEMPOOL_BUILD_BENCH "Build the allocator benchmark" OFF)
+
+if(MEMPOOL_BUILD_BENCH)
+  include(FetchContent)
+
+  option(MEMPOOL_BENCH_MIMALLOC "Benchmark against mimalloc" ON)
+  option(MEMPOOL_BENCH_JEMALLOC "Benchmark against jemalloc" ON)
+
+  if(MEMPOOL_BENCH_MIMALLOC)
+    set(MI_STATIC ON CACHE BOOL "" FORCE)
+    set(MI_SECURE OFF CACHE BOOL "" FORCE)
+    set(MI_OVERRIDE OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(mimalloc
+      GIT_REPOSITORY https://github.com/microsoft/mimalloc
+      GIT_TAG v2.1.7
+      GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(mimalloc)
+  endif()
+
+  if(MEMPOOL_BENCH_JEMALLOC)
+    include(ExternalProject)
+    set(JEMALLOC_STAGE ${CMAKE_CURRENT_BINARY_DIR}/jemalloc_ep/stage)
+    # Release tarball carries a generated configure, so autogen is not needed.
+    ExternalProject_Add(jemalloc
+      PREFIX ${CMAKE_CURRENT_BINARY_DIR}/jemalloc_ep
+      URL https://github.com/jemalloc/jemalloc/releases/download/5.3.0/jemalloc-5.3.0.tar.bz2
+      URL_HASH SHA256=2db82d1e7119df3e71b7640219b6dfe84789bc0537983c3b7ac4f7189aecfeaa
+      CONFIGURE_COMMAND <SOURCE_DIR>/configure
+        --prefix=${JEMALLOC_STAGE}
+        --with-jemalloc-prefix=je_
+        --disable-cxx --disable-shared --disable-doc
+      BUILD_COMMAND make
+      INSTALL_COMMAND make install)
+  endif()
+
+  add_executable(mempool_bench bench/Bench.cpp)
+  target_link_libraries(mempool_bench PRIVATE ${PROJECT_NAME})
+
+  if(MEMPOOL_BENCH_MIMALLOC)
+    target_compile_definitions(mempool_bench PRIVATE MEMPOOL_WITH_MIMALLOC=1)
+    target_link_libraries(mempool_bench PRIVATE mimalloc)
+  endif()
+
+  if(MEMPOOL_BENCH_JEMALLOC)
+    add_dependencies(mempool_bench jemalloc)
+    target_compile_definitions(mempool_bench PRIVATE MEMPOOL_WITH_JEMALLOC=1)
+    target_include_directories(mempool_bench PRIVATE ${JEMALLOC_STAGE}/include)
+    target_link_libraries(mempool_bench PRIVATE ${JEMALLOC_STAGE}/lib/libjemalloc.a)
+  endif()
 endif()
