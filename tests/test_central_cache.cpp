@@ -129,7 +129,7 @@ TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
 
     std::thread worker([&pool, class_a, slots, &first] {
         const size_t size = sizeClasses().sizeOf(class_a);
-        ThreadCache cache(pool.central());
+        ThreadCache cache(pool.central(), pool.stats());
         void * blocks[8];
 
         for (size_t i = 0; i < slots; ++i) {
@@ -155,7 +155,7 @@ TEST(thread_cache_large_objects_live_in_the_page_heap) {
     using namespace mgkl;
 
     Pool pool;
-    ThreadCache cache(pool.central());
+    ThreadCache cache(pool.central(), pool.stats());
     PageCache & pages = pool.pages();
 
     const size_t bytes = 1024 * 1024;

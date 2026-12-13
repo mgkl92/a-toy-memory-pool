@@ -42,6 +42,8 @@ namespace mgkl {
             return nullptr;
         }
 
+        stats_.OnMmap();
+
         Span * span = static_cast<Span *>(spans_.acquire());
         if (span == nullptr) {
             munmap(memory, npages * PAGE_SIZE);
@@ -153,6 +155,7 @@ namespace mgkl {
             pageMap_.clearRange(span);
             spans_.release(span);
             munmap(spanBase, bytes);
+            stats_.OnMunmap(bytes);
         }
     }
 

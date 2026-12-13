@@ -17,10 +17,16 @@ namespace mgkl {
         if (void * p = freeList_[sizeClass]) {
             freeList_[sizeClass] = *reinterpret_cast<void **>(p);
             --freeListSize_[sizeClass];
+            stats_.OnAlloc(sizeClass);
+            stats_.OnUncached(sizeClass, 1);
             return p;
         }
 
-        return fetchFromCentralCache(sizeClass);
+        void * fromCentral = fetchFromCentralCache(sizeClass);
+        if (fromCentral != nullptr) {
+            stats_.OnAlloc(sizeClass);
+        }
+        return fromCentral;
     }
 
     ThreadCache::~ThreadCache() {
@@ -47,6 +53,7 @@ namespace mgkl {
             }
 
             central_.returnRange(head, tail, count, sizeClass);
+            stats_.OnDrain(sizeClass, count);
 
             freeList_[sizeClass] = nullptr;
             freeListSize_[sizeClass] = 0;
@@ -63,6 +70,8 @@ namespace mgkl {
         *reinterpret_cast<void **>(p) = freeList_[sizeClass];
         freeList_[sizeClass] = p;
         ++freeListSize_[sizeClass];
+        stats_.OnFree(sizeClass);
+        stats_.OnCached(sizeClass, 1);
 
         if (shouldReturnToCentralCache(sizeClass)) {
             returnToCentralCache(freeList_[sizeClass], sizeClass);
@@ -92,6 +101,8 @@ namespace mgkl {
 
         if (batchNum > 0) {
             freeListSize_[sizeClass] += batchNum - 1;
+            stats_.OnRefill(sizeClass, batchNum);
+            stats_.OnCached(sizeClass, batchNum - 1);
         }
 
         return res;
@@ -137,5 +148,6 @@ namespace mgkl {
         }
 
         central_.returnRange(nextNode, tail, count, sizeClass);
+        stats_.OnDrain(sizeClass, count);
     }
 } // namespace mgkl

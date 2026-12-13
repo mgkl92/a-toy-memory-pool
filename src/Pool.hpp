@@ -3,6 +3,7 @@
 #include "CentralCache.hpp"
 #include "PageCache.hpp"
 #include "PageMap.hpp"
+#include "Stats.hpp"
 #include "ThreadCache.hpp"
 
 #include <memory>
@@ -30,6 +31,11 @@ namespace mgkl {
             pages_.releaseFreeSpans(keepBytes);
         }
 
+        // Copy of every counter at one instant. freeBytes/metadataBlocks are
+        // read live here, so the snapshot is best-effort consistent, not a
+        // transaction.
+        void SnapshotStats(StatsSnapshot & out);
+
         // Internal access (tests, future stats/config).
         PageMap & map() {
             return pageMap_;
@@ -40,12 +46,19 @@ namespace mgkl {
         CentralCache & central() {
             return central_;
         }
+        PoolStats & stats() {
+            return stats_;
+        }
 
     private:
         ThreadCache & threadCache();
 
         PageMap pageMap_;
+
+        PoolStats stats_;
+
         PageCache pages_;
+
         CentralCache central_;
     };
 

@@ -3,6 +3,7 @@
 #include "Common.hpp"
 #include "SizeClassTable.hpp"
 #include "Span.hpp"
+#include "Stats.hpp"
 #include <atomic>
 
 namespace mgkl {
@@ -11,7 +12,7 @@ namespace mgkl {
 
     class CentralCache {
     public:
-        explicit CentralCache(PageCache & pages);
+        CentralCache(PageCache & pages, PoolStats & stats);
 
         void * fetchRange(size_t sizeClass);
         void returnRange(void * head, void * tail, size_t count, size_t sizeClass);
@@ -36,5 +37,7 @@ namespace mgkl {
         PageCache & pages_;
 
         PageMap & pageMap_;
+
+        PoolStats & stats_;
     };
 } // namespace mgkl

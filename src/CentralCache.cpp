@@ -9,7 +9,8 @@
 #include <thread>
 
 namespace mgkl {
-    CentralCache::CentralCache(PageCache & pages) : pages_(pages), pageMap_(pages.pageMap()) {
+    CentralCache::CentralCache(PageCache & pages, PoolStats & stats)
+        : pages_(pages), pageMap_(pages.pageMap()), stats_(stats) {
         for (size_t i = 0; i < kNumClasses; ++i) {
             locks_[i].clear();
         }
@@ -42,6 +43,7 @@ namespace mgkl {
 
         span->freeList = head;
         linkSpanLocked(sizeClass, span);
+        stats_.OnSpanAcquired();
         return span;
     }
 
@@ -129,6 +131,9 @@ namespace mgkl {
             return nullptr;
         }
 
+        stats_.OnSpanAcquired();
+        stats_.OnLargeAlloc();
+
         span->slotSize = size;
         span->slots = 1;
         span->freeCount = 0;
@@ -145,6 +150,8 @@ namespace mgkl {
             assert(span->sizeClass == SizeClassTable::kLargeClass);
             assert(span->freeCount == 0);
             span->freeCount = 1;
+            stats_.OnLargeFree();
+            stats_.OnSpanReleased();
             pages_.deallocateSpan(span);
         }
     }
@@ -179,6 +186,7 @@ namespace mgkl {
 
                 if (span->freeCount == span->slots) {
                     unlinkSpanLocked(sizeClass, span);
+                    stats_.OnSpanReleased();
                     pages_.deallocateSpan(span);
                 }
             }

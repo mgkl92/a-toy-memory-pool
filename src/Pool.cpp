@@ -20,7 +20,7 @@ namespace mgkl {
         thread_local CacheHolder g_holder;
     } // namespace
 
-    Pool::Pool() : pages_(pageMap_), central_(pages_) {}
+    Pool::Pool() : pages_(pageMap_, stats_), central_(pages_, stats_) {}
 
     ThreadCache & Pool::threadCache() {
         for (CacheEntry & entry : g_holder.entries) {
@@ -31,7 +31,7 @@ namespace mgkl {
 
         CacheEntry entry;
         entry.pool = this;
-        entry.cache.reset(new ThreadCache(central_));
+        entry.cache.reset(new ThreadCache(central_, stats_));
         g_holder.entries.push_back(std::move(entry));
         return *g_holder.entries.back().cache;
     }
@@ -58,6 +58,12 @@ namespace mgkl {
         }
 
         threadCache().deallocate(p, span->slotSize);
+    }
+
+    void Pool::SnapshotStats(StatsSnapshot & out) {
+        stats_.Snapshot(out);
+        out.freeBytes = pages_.freeBytes();
+        out.metadataBlocks = pages_.metadataBlocks();
     }
 
     Pool & DefaultPool() {

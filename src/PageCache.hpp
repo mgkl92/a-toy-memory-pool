@@ -4,13 +4,14 @@
 #include "MetadataSlab.hpp"
 #include "PageMap.hpp"
 #include "Span.hpp"
+#include "Stats.hpp"
 #include <map>
 #include <mutex>
 
 namespace mgkl {
     class PageCache {
     public:
-        explicit PageCache(PageMap & map) : pageMap_(map) {}
+        PageCache(PageMap & map, PoolStats & stats) : pageMap_(map), stats_(stats) {}
 
         Span * allocateSpan(size_t npages);
 
@@ -22,6 +23,10 @@ namespace mgkl {
 
         PageMap & pageMap() {
             return pageMap_;
+        }
+
+        size_t metadataBlocks() const {
+            return spans_.blocks();
         }
 
     private:
@@ -39,6 +44,8 @@ namespace mgkl {
         std::map<size_t, Span *> freeSpans_;
 
         PageMap & pageMap_;
+
+        PoolStats & stats_;
 
         MetadataSlab spans_ { sizeof(Span) };
 

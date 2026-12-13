@@ -43,9 +43,11 @@ size_t chainLength(void * head, size_t cap) {
 namespace mgkl {
 
 static PageMap g_map;
-static PageCache g_pages(g_map);
+static PoolStats g_stats;
+static PageCache g_pages(g_map, g_stats);
 
-CentralCache::CentralCache(PageCache & pages) : pages_(pages), pageMap_(pages.pageMap()) {
+CentralCache::CentralCache(PageCache & pages, PoolStats & stats)
+    : pages_(pages), pageMap_(pages.pageMap()), stats_(stats) {
     for (size_t i = 0; i < kNumClasses; ++i) {
         locks_[i].clear();
     }
@@ -105,8 +107,8 @@ void CentralCache::deallocateLarge(void *) {
 TEST(thread_cache_failed_refill_keeps_the_count_at_zero) {
     using namespace mgkl;
 
-    CentralCache central(g_pages);
-    ThreadCache cache(central);
+    CentralCache central(g_pages, g_stats);
+    ThreadCache cache(central, g_stats);
 
     void * first = cache.allocate(8);
     CHECK(first == blockAt(0));
@@ -122,14 +124,14 @@ TEST(thread_cache_failed_refill_keeps_the_count_at_zero) {
 TEST(thread_cache_flushes_cached_objects_on_thread_exit) {
     using namespace mgkl;
 
-    CentralCache central_host(g_pages);
+    CentralCache central_host(g_pages, g_stats);
 
     g_refill_batch = 8;
     g_return_count = 0;
     g_return_actual = 0;
 
     std::thread worker([&central_host] {
-        ThreadCache cache(central_host);
+        ThreadCache cache(central_host, g_stats);
         void * blocks[8];
 
         for (void *& block : blocks) {
@@ -157,8 +159,8 @@ TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
     const size_t keep = (n / 4 > 1 ? n / 4 : 1);
     const size_t returned = n - keep;
 
-    CentralCache central(g_pages);
-    ThreadCache cache(central);
+    CentralCache central(g_pages, g_stats);
+    ThreadCache cache(central, g_stats);
     g_refill_batch = n;
     g_return_count = 0;
     g_return_actual = 0;
@@ -189,8 +191,8 @@ TEST(thread_cache_large_class_hoards_only_a_few_objects) {
     const size_t sizeClass = sizeClasses().classOf(MAX_BYTES);
     const size_t n = sizeClasses().ceiling[sizeClass] + 1;
 
-    CentralCache central(g_pages);
-    ThreadCache cache(central);
+    CentralCache central(g_pages, g_stats);
+    ThreadCache cache(central, g_stats);
     g_refill_batch = n + 1;
     g_return_count = 0;
     g_return_actual = 0;

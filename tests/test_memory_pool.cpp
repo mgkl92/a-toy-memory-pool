@@ -89,6 +89,71 @@ TEST(pool_instances_are_independent) {
     CHECK_EQ(static_cast<long long>(a.pages().freeBytes()), 0);
 }
 
+TEST(stats_snapshot_tracks_activity_exactly) {
+    using namespace mgkl;
+
+    Pool & pool = *(new Pool());
+    StatsSnapshot s;
+
+    // 40 alternating alloc/free of 64 B: the first alloc refills one batch
+    // of 32 and the cache never drains afterwards (32 <= ceiling).
+    for (int i = 0; i < 40; ++i) {
+        void * p = pool.Allocate(64);
+        CHECK(p != nullptr);
+        pool.Deallocate(p);
+    }
+
+    const size_t cls64 = sizeClasses().classOf(64);
+    pool.SnapshotStats(s);
+    CHECK_EQ(static_cast<long long>(s.allocs[cls64]), 40);
+    CHECK_EQ(static_cast<long long>(s.frees[cls64]), 40);
+    CHECK_EQ(static_cast<long long>(s.refills[cls64]), 1);
+    CHECK_EQ(static_cast<long long>(s.fetched[cls64]), 32);
+    CHECK_EQ(static_cast<long long>(s.drains[cls64]), 0);
+    CHECK_EQ(static_cast<long long>(s.cached[cls64]), 32);
+
+    // MAX_BYTES class: ceiling is 2, every span holds one object. Three
+    // allocs refill three spans; the third free crosses the ceiling, so one
+    // drain keeps one object and returns two - freeing those two spans.
+    const size_t clsMax = sizeClasses().classOf(MAX_BYTES);
+    void * a = pool.Allocate(MAX_BYTES);
+    void * b = pool.Allocate(MAX_BYTES);
+    void * c = pool.Allocate(MAX_BYTES);
+    pool.Deallocate(a);
+    pool.Deallocate(b);
+    pool.Deallocate(c);
+
+    pool.SnapshotStats(s);
+    CHECK_EQ(static_cast<long long>(s.refills[clsMax]), 3);
+    CHECK_EQ(static_cast<long long>(s.fetched[clsMax]), 3);
+    CHECK_EQ(static_cast<long long>(s.drains[clsMax]), 1);
+    CHECK_EQ(static_cast<long long>(s.returned[clsMax]), 2);
+    CHECK_EQ(static_cast<long long>(s.cached[clsMax]), 1);
+
+    // One large object: counted as large, its span released on free.
+    void * big = pool.Allocate(1024 * 1024);
+    pool.Deallocate(big);
+
+    pool.SnapshotStats(s);
+    CHECK_EQ(static_cast<long long>(s.largeAllocs), 1);
+    CHECK_EQ(static_cast<long long>(s.largeFrees), 1);
+    CHECK_EQ(static_cast<long long>(s.spansAcquired), 5);
+    CHECK_EQ(static_cast<long long>(s.spansReleased), 3);
+    CHECK_EQ(static_cast<long long>(s.mmaps), 5);
+
+    const size_t expectedFree = 2 * MAX_BYTES + 1024 * 1024;
+    CHECK_EQ(static_cast<long long>(s.freeBytes), static_cast<long long>(expectedFree));
+
+    pool.ReleaseFreeSpans(0);
+    pool.SnapshotStats(s);
+    // Adjacent released spans may coalesce, so only the byte total (and the
+    // full drain) is deterministic; the mmap count could shrink.
+    CHECK(s.unmmaps >= 1);
+    CHECK_EQ(static_cast<long long>(s.unmappedBytes), static_cast<long long>(expectedFree));
+    CHECK_EQ(static_cast<long long>(s.freeBytes), 0);
+    CHECK(s.metadataBlocks >= 1);
+}
+
 TEST(memory_pool_release_returns_free_pages) {
     using namespace mgkl;
 

@@ -2,13 +2,14 @@
 
 #include "Common.hpp"
 #include "SizeClassTable.hpp"
+#include "Stats.hpp"
 
 namespace mgkl {
     class CentralCache;
 
     class ThreadCache {
     public:
-        explicit ThreadCache(CentralCache & central) : central_(central) {
+        ThreadCache(CentralCache & central, PoolStats & stats) : central_(central), stats_(stats) {
             freeList_.fill(nullptr);
             freeListSize_.fill(0);
         }
@@ -34,5 +35,7 @@ namespace mgkl {
         std::array<size_t, kNumClasses> freeListSize_;
 
         CentralCache & central_;
+
+        PoolStats & stats_;
     };
 } // namespace mgkl
