@@ -3,8 +3,11 @@
 #include "MemoryPool.hpp"
 #include "Pool.hpp"
 
+#include <csignal>
 #include <cstring>
 #include <thread>
+#include <sys/wait.h>
+#include <unistd.h>
 
 TEST(memory_pool_round_trip_across_sizes) {
     using namespace mgkl;
@@ -169,3 +172,93 @@ TEST(memory_pool_release_returns_free_pages) {
     CHECK(q != nullptr);
     MemoryPool::Deallocate(q);
 }
+
+#if MEMPOOL_QUARANTINE
+namespace {
+    mgkl::Pool * g_dfPool = nullptr;
+    void * g_dfP = nullptr;
+
+    bool childAborts(void (*fn)()) {
+        pid_t kid = fork();
+        if (kid == 0) {
+            fn();
+            _exit(0);
+        }
+        int status = 0;
+        waitpid(kid, &status, 0);
+        return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+    }
+
+    void dfImmediate() {
+        g_dfPool->Deallocate(g_dfP);
+        g_dfPool->Deallocate(g_dfP);
+    }
+
+    void dfInterleaved() {
+        void * filler[10];
+        for (int i = 0; i < 10; ++i) {
+            filler[i] = g_dfPool->Allocate(64);
+        }
+        g_dfPool->Deallocate(g_dfP);
+        for (int i = 0; i < 10; ++i) {
+            g_dfPool->Deallocate(filler[i]);
+        }
+        g_dfPool->Deallocate(g_dfP);
+    }
+
+    // free, reallocate (LIFO returns the very slot), free again: the second
+    // free is legitimate and must not be mistaken for a double free.
+    void dfLegitReuse() {
+        g_dfPool->Deallocate(g_dfP);
+        void * again = g_dfPool->Allocate(64);
+        g_dfPool->Deallocate(again);
+    }
+
+    void dfLargeTwice() {
+        g_dfPool->Deallocate(g_dfP);
+        g_dfPool->Deallocate(g_dfP);
+    }
+
+    void dfLargeLegit() {
+        g_dfPool->Deallocate(g_dfP);
+        void * again = g_dfPool->Allocate(1024 * 1024);
+        g_dfPool->Deallocate(again);
+    }
+} // namespace
+
+TEST(quarantine_aborts_on_double_free) {
+    using namespace mgkl;
+    g_dfPool = new Pool();
+    g_dfP = g_dfPool->Allocate(64);
+    CHECK(g_dfP != nullptr);
+    CHECK(childAborts(dfImmediate));
+}
+
+TEST(quarantine_aborts_on_interleaved_double_free) {
+    using namespace mgkl;
+    g_dfPool = new Pool();
+    g_dfP = g_dfPool->Allocate(64);
+    CHECK(childAborts(dfInterleaved));
+}
+
+TEST(quarantine_allows_free_after_reallocation) {
+    using namespace mgkl;
+    g_dfPool = new Pool();
+    g_dfP = g_dfPool->Allocate(64);
+    CHECK(!childAborts(dfLegitReuse));
+}
+
+TEST(quarantine_covers_large_objects) {
+    using namespace mgkl;
+    g_dfPool = new Pool();
+    g_dfP = g_dfPool->Allocate(1024 * 1024);
+    CHECK(g_dfP != nullptr);
+    CHECK(childAborts(dfLargeTwice));
+
+    g_dfPool = new Pool();
+    g_dfP = g_dfPool->Allocate(1024 * 1024);
+    g_dfPool->Deallocate(g_dfP);
+    g_dfP = g_dfPool->Allocate(1024 * 1024);
+    CHECK(!childAborts(dfLargeLegit));
+}
+#endif

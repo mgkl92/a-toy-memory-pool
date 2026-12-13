@@ -53,7 +53,7 @@ namespace mgkl {
         }
 
         if (span->sizeClass == SizeClassTable::kLargeClass) {
-            central_.deallocateLarge(p);
+            threadCache().deallocateLarge(p);
             return;
         }
 

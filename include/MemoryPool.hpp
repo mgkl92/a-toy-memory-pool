@@ -10,7 +10,8 @@ namespace mgkl {
     // Size 0 yields a minimal object. Deallocate accepts any pointer from
     // Allocate with no size argument; a pointer may be freed at most once and
     // only from the pool that allocated it. Passing a foreign pointer aborts;
-    // double frees are asserted in debug builds. Deallocate may run on any
+    // double frees abort: same-thread frees are caught through a bounded
+    // quarantine window (and debug asserts cover the span bookkeeping). Deallocate may run on any
     // thread. ReleaseFreeMemory returns cached free pages to the OS.
     class MemoryPool {
     public:

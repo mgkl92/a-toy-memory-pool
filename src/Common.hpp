@@ -4,6 +4,10 @@
 #include <atomic>
 #include <array>
 
+#ifndef MEMPOOL_QUARANTINE
+#define MEMPOOL_QUARANTINE 1
+#endif
+
 namespace mgkl {
 
     constexpr size_t ALIGNMENT = 8;

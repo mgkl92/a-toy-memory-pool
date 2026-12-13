@@ -1,9 +1,49 @@
 #include "ThreadCache.hpp"
+
+#include <cstdio>
+#include <cstdlib>
 #include "CentralCache.hpp"
 #include "SizeClassTable.hpp"
 #include <cstddef>
 
 namespace mgkl {
+    namespace {
+        void reportDoubleFree(void * p) {
+            std::fprintf(stderr, "mgkl: double free of %p\n", p);
+            std::abort();
+        }
+    } // namespace
+
+    bool ThreadCache::quarantineClaim(void * p) {
+#if !MEMPOOL_QUARANTINE
+        (void)p;
+        return false;
+#else
+        for (size_t i = 0; i < kQuarantineSize; ++i) {
+            if (quarantine_[i] == p) {
+                return true;
+            }
+        }
+
+        quarantine_[ringPos_] = p;
+        ringPos_ = (ringPos_ + 1) % kQuarantineSize;
+        return false;
+#endif
+    }
+
+    void ThreadCache::quarantineDrop(void * p) {
+#if MEMPOOL_QUARANTINE
+        for (size_t i = 0; i < kQuarantineSize; ++i) {
+            if (quarantine_[i] == p) {
+                quarantine_[i] = nullptr;
+                return;
+            }
+        }
+#else
+        (void)p;
+#endif
+    }
+
     void * ThreadCache::allocate(size_t size) {
         if (size == 0) {
             size = ALIGNMENT;
@@ -11,12 +51,15 @@ namespace mgkl {
 
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
-            return central_.allocateLarge(size);
+            void * big = central_.allocateLarge(size);
+            quarantineDrop(big);
+            return big;
         }
 
         if (void * p = freeList_[sizeClass]) {
             freeList_[sizeClass] = *reinterpret_cast<void **>(p);
             --freeListSize_[sizeClass];
+            quarantineDrop(p);
             stats_.OnAlloc(sizeClass, size);
             stats_.OnUncached(sizeClass, 1);
             return p;
@@ -24,6 +67,7 @@ namespace mgkl {
 
         void * fromCentral = fetchFromCentralCache(sizeClass);
         if (fromCentral != nullptr) {
+            quarantineDrop(fromCentral);
             stats_.OnAlloc(sizeClass, size);
         }
         return fromCentral;
@@ -61,6 +105,9 @@ namespace mgkl {
     }
 
     void ThreadCache::deallocate(void * p, size_t size) {
+        if (quarantineClaim(p)) {
+            reportDoubleFree(p);
+        }
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
             central_.deallocateLarge(p);
@@ -80,6 +127,14 @@ namespace mgkl {
 
     bool ThreadCache::shouldReturnToCentralCache(size_t sizeClass) {
         return (freeListSize_[sizeClass] > sizeClasses().ceiling[sizeClass]);
+    }
+
+    void ThreadCache::deallocateLarge(void * p) {
+        if (quarantineClaim(p)) {
+            reportDoubleFree(p);
+        }
+
+        central_.deallocateLarge(p);
     }
 
     void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {

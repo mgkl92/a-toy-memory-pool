@@ -9,14 +9,18 @@ namespace mgkl {
 
     class ThreadCache {
     public:
-        ThreadCache(CentralCache & central, PoolStats & stats) : central_(central), stats_(stats) {
+        ThreadCache(CentralCache & central, PoolStats & stats)
+            : central_(central), stats_(stats), ringPos_(0) {
             freeList_.fill(nullptr);
             freeListSize_.fill(0);
+            quarantine_.fill(nullptr);
         }
 
         void * allocate(size_t size);
 
         void deallocate(void * p, size_t size);
+
+        void deallocateLarge(void * p);
 
         ~ThreadCache();
 
@@ -29,6 +33,12 @@ namespace mgkl {
 
         bool shouldReturnToCentralCache(size_t sizeClass);
 
+        // True when p was already waiting in this thread's quarantine, i.e.
+        // a double free; otherwise p is recorded for later quarantine hits.
+        bool quarantineClaim(void * p);
+
+        void quarantineDrop(void * p);
+
     private:
         std::array<void *, kNumClasses> freeList_;
 
@@ -37,5 +47,12 @@ namespace mgkl {
         CentralCache & central_;
 
         PoolStats & stats_;
+
+        // Bounded last-freed window: catches same-thread double frees of
+        // untouched objects in release builds. Alloc clears entries so a
+        // legitimate free/alloc/free cycle never trips it.
+        static const size_t kQuarantineSize = 32;
+        std::array<void *, kQuarantineSize> quarantine_;
+        size_t ringPos_;
     };
 } // namespace mgkl
