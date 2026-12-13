@@ -111,8 +111,8 @@ namespace {
         }
 
         std::fclose(f);
-        if (d.version != 1) {
-            std::printf("unsupported dump version %d (expected 1)\n", d.version);
+        if (d.version < 1 || d.version > 2) {
+            std::printf("unsupported dump version %d (expected 1 or 2)\n", d.version);
             return false;
         }
         return true;
@@ -122,7 +122,17 @@ namespace {
         return (v + 7) & ~static_cast<size_t>(7);
     }
 
-    std::string suggest(const Row & r, uint64_t totalAllocs, size_t active) {
+    struct Advice {
+        bool setBatch = false;
+        uint64_t batch = 0;
+        bool setCeiling = false;
+        uint64_t ceiling = 0;
+        bool merge = false;
+        bool insert = false;
+        uint64_t insertSize = 0;
+    };
+
+    std::string suggest(const Row & r, uint64_t totalAllocs, size_t active, Advice & a) {
         std::string out;
         char buf[256];
 
@@ -138,6 +148,8 @@ namespace {
         // structural: batch beyond a single span's capacity (fetchRange
         // pulls from one span, so the rest of the claim was fictional)
         if (r.batch > r.slots && r.slots > 0) {
+            a.setBatch = true;
+            a.batch = r.slots;
             std::snprintf(buf, sizeof(buf), "batch %llu -> %llu (span holds %llu)",
                           (unsigned long long)r.batch, (unsigned long long)r.slots,
                           (unsigned long long)r.slots);
@@ -145,6 +157,7 @@ namespace {
         }
 
         if (enough && sharePct < 1.0 && active >= 8 && fragPct > 8.0) {
+            a.merge = true;
             std::snprintf(buf, sizeof(buf), "%smerge into the next larger class: %.2f%% of allocs, %.1f%% frag",
                           out.empty() ? "" : "; ", sharePct, fragPct);
             out += buf;
@@ -154,6 +167,8 @@ namespace {
             const uint64_t avgReq = r.requestedBytes / r.allocs;
             const size_t mid = round8Up((avgReq + r.size) / 2);
             if (mid < r.size && mid > avgReq / 2) {
+                a.insert = true;
+                a.insertSize = mid;
                 std::snprintf(buf, sizeof(buf), "%sinsert intermediate class ~%zu B: %.1f%% frag on %.1f%% of allocs",
                               out.empty() ? "" : "; ", mid, fragPct, sharePct);
                 out += buf;
@@ -162,6 +177,10 @@ namespace {
 
         if (enough && usedFrac > 0.85 && missPct > 25.0 && r.batch < r.slots) {
             const uint64_t next = r.batch * 2 < r.slots ? r.batch * 2 : r.slots;
+            if (!a.setBatch || next < a.batch) {
+                a.setBatch = true;
+                a.batch = next;
+            }
             std::snprintf(buf, sizeof(buf), "%sbatch %llu -> %llu (miss %.0f%%, use %.0f%%)",
                           out.empty() ? "" : "; ", (unsigned long long)r.batch,
                           (unsigned long long)next, missPct, usedFrac * 100.0);
@@ -169,6 +188,10 @@ namespace {
         } else if (r.batch <= r.slots && enough &&
                    avgUse < 0.5 * r.batch && missPct < 5.0 && r.batch > 2) {
             const uint64_t next = r.batch / 2 > 2 ? r.batch / 2 : 2;
+            if (!a.setBatch || next < a.batch) {
+                a.setBatch = true;
+                a.batch = next;
+            }
             std::snprintf(buf, sizeof(buf), "%sbatch %llu -> %llu (avg use %.1f/%llu)",
                           out.empty() ? "" : "; ", (unsigned long long)r.batch,
                           (unsigned long long)next, avgUse, (unsigned long long)r.batch);
@@ -177,12 +200,16 @@ namespace {
 
         if (enough && retPct > 50.0 && r.returned > r.allocs / 2 && r.ceiling > r.batch) {
             const uint64_t next = r.ceiling / 2 > r.batch ? r.ceiling / 2 : r.batch;
+            a.setCeiling = true;
+            a.ceiling = next;
             std::snprintf(buf, sizeof(buf), "%sceiling %llu -> %llu (returned %.0f%% of fetched)",
                           out.empty() ? "" : "; ", (unsigned long long)r.ceiling,
                           (unsigned long long)next, retPct);
             out += buf;
         } else if (enough && r.peak >= r.ceiling && missPct > 20.0 && r.ceiling < r.batch * 32) {
             const uint64_t next = r.ceiling * 2 < r.batch * 32 ? r.ceiling * 2 : r.batch * 32;
+            a.setCeiling = true;
+            a.ceiling = next;
             std::snprintf(buf, sizeof(buf), "%sceiling %llu -> %llu (peak at cap, miss %.0f%%)",
                           out.empty() ? "" : "; ", (unsigned long long)r.ceiling,
                           (unsigned long long)next, missPct);
@@ -192,6 +219,10 @@ namespace {
         if (enough && sharePct >= 2.0 && active >= 8 && r.peak * 2 < r.ceiling &&
             r.ceiling > r.batch) {
             const uint64_t next = r.peak * 2 > r.batch ? r.peak * 2 : r.batch;
+            if (!a.setCeiling) {
+                a.setCeiling = true;
+                a.ceiling = next;
+            }
             std::snprintf(buf, sizeof(buf), "%sceiling %llu -> %llu (peak only %llu)",
                           out.empty() ? "" : "; ", (unsigned long long)r.ceiling,
                           (unsigned long long)next, (unsigned long long)r.peak);
@@ -204,6 +235,170 @@ namespace {
         return out;
     }
 
+    // ---- table generation -------------------------------------------------
+
+    const uint64_t kPageSize = 4096;
+    const uint64_t kMaxBytes = 262144;
+    const uint64_t kTransferBytes = 65536;
+    const uint64_t kMaxTransfer = 32;
+    const uint64_t kLengthFactor = 32;
+    const size_t kMaxClasses = 128;
+
+    uint64_t transferCount(uint64_t sz) {
+        uint64_t n = kTransferBytes / sz;
+        if (n < 2) {
+            return 2;
+        }
+        if (n > kMaxTransfer) {
+            return kMaxTransfer;
+        }
+        return n;
+    }
+
+    struct Derived {
+        uint64_t pages, slots, batch, ceiling;
+    };
+
+    Derived derive(uint64_t sz) {
+        Derived d;
+        d.pages = (sz + kPageSize - 1) / kPageSize;
+        if (sz <= 8 * kPageSize && d.pages < 8) {
+            d.pages = 8;
+        }
+        d.slots = (d.pages * kPageSize) / sz;
+
+        // Mirror src/Common.hpp EXACTLY: batch clamps to span slots, but the
+        // ceiling floor/step uses the UNCLAMPED transfer count (cacheCeiling
+        // computes it independently). Deviating here silently changed class
+        // policy and was caught only by running the suite against a custom
+        // table build.
+        const uint64_t tc = transferCount(sz);
+        d.batch = tc < d.slots ? tc : d.slots;
+        d.ceiling = kTransferBytes / sz;
+        if (d.ceiling < tc) {
+            d.ceiling = tc;
+        }
+        if (d.ceiling > tc * kLengthFactor) {
+            d.ceiling = tc * kLengthFactor;
+        }
+        if (d.ceiling < 1) {
+            d.ceiling = 1;
+        }
+        return d;
+    }
+
+    struct Entry {
+        uint64_t size;
+        int adviceRow;  // index into dump rows, or -1 for inserted
+    };
+
+    bool emitTable(const Dump & d, const char * dumpPath, const char * path) {
+        uint64_t total = d.largeAllocs;
+        for (size_t k = 0; k < d.rows.size(); ++k) {
+            total += d.rows[k].allocs;
+        }
+
+        std::vector<Advice> advices(d.rows.size());
+        for (size_t i = 0; i < d.rows.size(); ++i) {
+            suggest(d.rows[i], total, d.rows.size(), advices[i]);
+        }
+
+        std::vector<Entry> table;
+        for (size_t i = 0; i < d.rows.size(); ++i) {
+            const Row & r = d.rows[i];
+            if (r.size == 0 || r.idx < 0) {
+                continue;
+            }
+            if (!advices[i].merge) {
+                if (advices[i].insert && advices[i].insertSize % 8 == 0 &&
+                    (!table.empty() ? advices[i].insertSize > table.back().size : true) &&
+                    advices[i].insertSize < r.size && table.size() < kMaxClasses) {
+                    Entry e;
+                    e.size = advices[i].insertSize;
+                    e.adviceRow = -1;
+                    table.push_back(e);
+                }
+                Entry e;
+                e.size = r.size;
+                e.adviceRow = (int)i;
+                table.push_back(e);
+            }
+        }
+
+        std::vector<Derived> der(table.size());
+        std::vector<uint64_t> batch(table.size()), ceiling(table.size());
+        for (size_t i = 0; i < table.size(); ++i) {
+            der[i] = derive(table[i].size);
+            batch[i] = der[i].batch;
+            ceiling[i] = der[i].ceiling;
+
+            if (table[i].adviceRow >= 0) {
+                const Advice & a = advices[table[i].adviceRow];
+                if (a.setBatch && a.batch <= der[i].slots) {
+                    batch[i] = a.batch < 1 ? 1 : a.batch;
+                }
+                if (a.setCeiling) {
+                    uint64_t c = a.ceiling;
+                    if (c < batch[i]) {
+                        c = batch[i];
+                    }
+                    if (c > batch[i] * kLengthFactor) {
+                        c = batch[i] * kLengthFactor;
+                    }
+                    ceiling[i] = c;
+                }
+            }
+        }
+
+        for (size_t i = 0; i < table.size(); ++i) {
+            if (table[i].size % 8 != 0 || table[i].size > kMaxBytes ||
+                (i > 0 && table[i].size <= table[i - 1].size) ||
+                table.size() > kMaxClasses) {
+                std::printf("generated table invalid at class %zu (%llu B)\n",
+                            i, (unsigned long long)table[i].size);
+                return false;
+            }
+        }
+
+        std::FILE * f = std::fopen(path, "w");
+        if (f == nullptr) {
+            std::printf("cannot write %s\n", path);
+            return false;
+        }
+
+        std::fprintf(f, "// Generated by pool_tune from %s. Do not edit by hand;\n"
+                        "// regenerate after collecting a newer dump.\n\n"
+                        "#include \"SizeClassLadder.hpp\"\n\n"
+                        "namespace mgkl {\n"
+                        "    static const SizeClassLadder kGeneratedLadder = {\n"
+                        "        %zu,\n        {", dumpPath, table.size());
+        for (size_t i = 0; i < table.size(); ++i) {
+            std::fprintf(f, "%s%llu", (i % 8 == 0 ? (i ? ",\n         " : "\n         ") : ","),
+                         (unsigned long long)table[i].size);
+        }
+        const char * arrays[3] = {"batch", "ceiling", "pages"};
+        const std::vector<uint64_t> * vals[3] = {&batch, &ceiling, nullptr};
+        std::vector<uint64_t> pagesV(table.size());
+        for (size_t i = 0; i < table.size(); ++i) {
+            pagesV[i] = der[i].pages;
+        }
+        vals[2] = &pagesV;
+        for (int v = 0; v < 3; ++v) {
+            std::fprintf(f, "\n        },\n        {  // %s\n        ", arrays[v]);
+            for (size_t i = 0; i < table.size(); ++i) {
+                std::fprintf(f, "%s%llu", (i ? "," : ""), (unsigned long long)(*vals[v])[i]);
+            }
+        }
+        std::fprintf(f, "\n        }\n    };\n\n"
+                        "    const SizeClassLadder & ActiveLadder() {\n"
+                        "        return kGeneratedLadder;\n"
+                        "    }\n"
+                        "} // namespace mgkl\n");
+        std::fclose(f);
+        std::printf("table: %s (%zu classes, default %zu)\n", path, table.size(), d.rows.size());
+        return true;
+    }
+
 } // namespace
 
 int main(int argc, char ** argv) {
@@ -212,8 +407,18 @@ int main(int argc, char ** argv) {
         return 2;
     }
 
+    const char * emitPath = nullptr;
+    int pos = 1;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--emit-table") == 0 && i + 1 < argc) {
+            emitPath = argv[++i];
+        } else {
+            pos = i;
+        }
+    }
+
     Dump d;
-    if (!load(argv[1], d)) {
+    if (!load(argv[pos], d)) {
         return 1;
     }
 
@@ -248,7 +453,8 @@ int main(int argc, char ** argv) {
                     missPct, avgUse, usedFrac * 100.0, (unsigned long long)r.peak,
                     retPct, fragPct);
 
-        const std::string advice = suggest(r, totalAllocs, active);
+        Advice a;
+        const std::string advice = suggest(r, totalAllocs, active, a);
         std::printf("%s\n", advice.c_str());
 
         if (advice != "ok") {
@@ -294,6 +500,17 @@ int main(int argc, char ** argv) {
         std::printf("verdict:\n");
         for (size_t i = 0; i < notes.size(); ++i) {
             std::printf("  - %s\n", notes[i].c_str());
+        }
+    }
+
+    if (emitPath != nullptr) {
+        if (d.version < 2) {
+            std::printf("cannot emit a table from a v%d dump: inactive classes missing\n",
+                        d.version);
+            return 1;
+        }
+        if (!emitTable(d, argv[pos], emitPath)) {
+            return 1;
         }
     }
     return 0;

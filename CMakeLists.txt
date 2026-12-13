@@ -10,6 +10,15 @@ include_directories(include src)
 set(MEMPOOL_QUARANTINE "1" CACHE STRING "Compile double-free quarantine (0/1)")
 set(MEMPOOL_STATS "1" CACHE STRING "Compile activity counters (0/1)")
 
+set(MEMPOOL_TABLE_SRC "" CACHE FILEPATH
+    "Translation unit defining ActiveLadder(); empty selects the default ladder")
+
+if(MEMPOOL_TABLE_SRC)
+  set(MEMPOOL_LADDER_SRC ${MEMPOOL_TABLE_SRC})
+else()
+  set(MEMPOOL_LADDER_SRC src/SizeClassTableDefault.cpp)
+endif()
+
 add_library(${PROJECT_NAME} STATIC
   src/ThreadCache.cpp
   src/CentralCache.cpp
@@ -17,6 +26,7 @@ add_library(${PROJECT_NAME} STATIC
   src/PageMap.cpp
   src/MetadataSlab.cpp
   src/SizeClassTable.cpp
+  ${MEMPOOL_LADDER_SRC}
   src/Pool.cpp
   src/MemoryPool.cpp
 )
@@ -55,6 +65,7 @@ if(MEMPOOL_BUILD_TESTS)
     src/MetadataSlab.cpp
     src/PageMap.cpp
     src/SizeClassTable.cpp
+    ${MEMPOOL_LADDER_SRC}
   )
   target_link_libraries(thread_cache_tests PRIVATE Threads::Threads)
   add_test(NAME thread_cache_tests COMMAND thread_cache_tests)

@@ -434,7 +434,7 @@ TEST(dump_stats_writes_parseable_file) {
 
     char line[512];
     CHECK(std::fgets(line, sizeof(line), f) != nullptr);
-    CHECK(std::strcmp(line, "mgkl-pool-stats 1\n") == 0);
+    CHECK(std::strcmp(line, "mgkl-pool-stats 2\n") == 0);
 
     bool sawClass = false;
     bool sawLarge = false;

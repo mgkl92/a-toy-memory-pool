@@ -28,7 +28,7 @@ namespace mgkl {
 
         bool ok = true;
 
-        ok = ok && std::fprintf(f, "mgkl-pool-stats 1\n") > 0;
+        ok = ok && std::fprintf(f, "mgkl-pool-stats 2\n") > 0;
         ok = ok && std::fprintf(f,
                                 "large allocs=%llu requested_bytes=%llu frees=%llu\n",
                                 (unsigned long long)s.largeAllocs,
@@ -47,10 +47,10 @@ namespace mgkl {
                                 (unsigned long long)s.metadataBlocks) > 0;
 
         const SizeClassTable & table = sizeClasses();
-        for (size_t i = 0; i < SizeClassTable::kMaxClasses; ++i) {
-            if (s.allocs[i] == 0 && s.frees[i] == 0 && s.refills[i] == 0) {
-                continue;
-            }
+        // Format v2: every class of the active table is written, idle ones
+        // too - a generated replacement table must reconstruct the ladder,
+        // not only the traffic.
+        for (size_t i = 0; i < table.count; ++i) {
             ok = ok && std::fprintf(f,
                                      "class %zu size=%u batch=%u ceiling=%u slots=%zu "
                                      "allocs=%llu frees=%llu refills=%llu "
