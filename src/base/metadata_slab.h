@@ -11,7 +11,7 @@ namespace mgkl
     // bump-allocated and released records go on a singly linked free list.
     // Self-locking: PageCache sharded its single mutex, so the slab can no
     // longer assume one external serializer. Lock order is bucket -> slab;
-    // the slab never calls back into the page cache. acquire() returns
+    // the slab never calls back into the page cache. Acquire() returns
     // nullptr only if a new block cannot be mapped. Blocks are never
     // returned to the OS; the ceiling is tiny.
     class MetadataSlab
@@ -19,11 +19,11 @@ namespace mgkl
     public:
         explicit MetadataSlab(size_t recordSize);
 
-        void *acquire();
+        void *Acquire();
 
-        void release(void *record);
+        void Release(void *record);
 
-        size_t blocks() const;
+        size_t block_count() const;
 
     private:
         static const size_t kBlockSize = 64 * 1024;

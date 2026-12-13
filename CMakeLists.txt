@@ -20,10 +20,10 @@ else()
 endif()
 
 add_library(${PROJECT_NAME} STATIC
-  src/cache/thread_cache.cc
-  src/cache/central_cache.cc
-  src/page/page_cache.cc
-  src/page/page_map.cc
+  src/detail/thread_cache.cc
+  src/detail/central_cache.cc
+  src/detail/page_cache.cc
+  src/detail/page_map.cc
   src/base/metadata_slab.cc
   src/config/size_class_table.cc
   ${MEMPOOL_LADDER_SRC}
@@ -71,9 +71,9 @@ if(MEMPOOL_BUILD_TESTS)
 
   add_executable(thread_cache_tests
     tests/test_thread_cache.cc
-    src/cache/thread_cache.cc
+    src/detail/thread_cache.cc
     src/base/metadata_slab.cc
-    src/page/page_map.cc
+    src/detail/page_map.cc
     src/config/size_class_table.cc
     ${MEMPOOL_LADDER_SRC}
   )

@@ -40,9 +40,9 @@ namespace mgkl {
                 l.pages[c] = static_cast<uint16_t>(spanPages);
 
                 const size_t slots = (spanPages * PAGE_SIZE) / sz;
-                const size_t batchCount = transferCount(sz) < slots ? transferCount(sz) : slots;
+                const size_t batchCount = TransferCount(sz) < slots ? TransferCount(sz) : slots;
                 l.batch[c] = static_cast<uint8_t>(batchCount);
-                l.ceiling[c] = static_cast<uint16_t>(cacheCeiling(sz));
+                l.ceiling[c] = static_cast<uint16_t>(CacheCeiling(sz));
             }
 
             return l;

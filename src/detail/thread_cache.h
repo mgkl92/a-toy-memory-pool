@@ -2,7 +2,7 @@
 #define MEMPOOL_SRC_CACHE_THREAD_CACHE_H_
 
 
-#include "cache/central_cache.h"
+#include "detail/central_cache.h"
 #include "base/common.h"
 #include "config/size_class_table.h"
 #include "base/stats.h"
@@ -13,7 +13,7 @@
 
 namespace mgkl {
     // Fast paths are inline here on purpose. Before this, an Allocate ran
-    // through MemoryPool -> Pool -> threadCache -> ThreadCache across
+    // through MemoryPool -> Pool -> ThisThreadCache -> ThreadCache across
     // translation units with nothing inlined; the free-list hit branch is
     // the whole point of a three-layer cache and must not cost a call.
     class ThreadCache {
@@ -34,12 +34,12 @@ namespace mgkl {
                 size = ALIGNMENT;
             }
 
-            const size_t sizeClass = sizeClasses().classOf(size);
+            const size_t sizeClass = SizeClasses().ClassOf(size);
             if (sizeClass == SizeClassTable::kNoClass) {
                 void * big = central_.allocateLarge(size);
                 assert(big == nullptr ||
                        0 == (reinterpret_cast<uintptr_t>(big) & (ALIGNMENT - 1)));
-                quarantineDrop(big);
+                QuarantineDrop(big);
                 return big;
             }
 
@@ -48,19 +48,19 @@ namespace mgkl {
                 cls_[sizeClass].head = *reinterpret_cast<void **>(p);
                 --cls_[sizeClass].size;
                 assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
-                quarantineDrop(p);
+                QuarantineDrop(p);
                 local_->OnAlloc(sizeClass, size);
                 local_->OnUncached(sizeClass, 1);
                 return p;
             }
 
-            return allocateSlow(sizeClass, size);
+            return AllocateSlow(sizeClass, size);
         }
 
         // Used by Pool, which already resolved pointer -> span -> class.
-        void deallocateSpan(void * p, size_t sizeClass) {
-            if (quarantineClaim(p)) {
-                abortDoubleFree(p);
+        void DeallocateSpan(void * p, size_t sizeClass) {
+            if (QuarantineClaim(p)) {
+                AbortDoubleFree(p);
             }
 
             *reinterpret_cast<void **>(p) = cls_[sizeClass].head;
@@ -69,57 +69,57 @@ namespace mgkl {
             local_->OnFree(sizeClass);
             local_->OnCached(sizeClass, 1);
 
-            if (shouldReturnToCentralCache(sizeClass)) {
-                returnToCentralCache(cls_[sizeClass].head, sizeClass);
+            if (ShouldReturnToCentralCache(sizeClass)) {
+                ReturnToCentralCache(cls_[sizeClass].head, sizeClass);
             }
         }
 
-        void deallocate(void * p, size_t size) {
-            const size_t sizeClass = sizeClasses().classOf(size);
+        void Deallocate(void * p, size_t size) {
+            const size_t sizeClass = SizeClasses().ClassOf(size);
             if (sizeClass == SizeClassTable::kNoClass) {
-                deallocateLarge(p);
+                DeallocateLarge(p);
                 return;
             }
-            deallocateSpan(p, sizeClass);
+            DeallocateSpan(p, sizeClass);
         }
 
-        void deallocateLarge(void * p) {
-            if (quarantineClaim(p)) {
-                abortDoubleFree(p);
+        void DeallocateLarge(void * p) {
+            if (QuarantineClaim(p)) {
+                AbortDoubleFree(p);
             }
-            central_.deallocateLarge(p);
+            central_.DeallocateLarge(p);
         }
 
     private:
         static const size_t kNumClasses = SizeClassTable::kMaxClasses;
 
-        void * allocateSlow(size_t sizeClass, size_t size);
+        void * AllocateSlow(size_t sizeClass, size_t size);
 
-        void * fetchFromCentralCache(size_t sizeClass);
+        void * FetchFromCentralCache(size_t sizeClass);
 
-        void returnToCentralCache(void * start, size_t sizeClass);
+        void ReturnToCentralCache(void * start, size_t sizeClass);
 
-        bool shouldReturnToCentralCache(size_t sizeClass);
+        bool ShouldReturnToCentralCache(size_t sizeClass);
 
-        static void abortDoubleFree(void * p);
+        static void AbortDoubleFree(void * p);
 
         // Direct-indexed last-freed table (see benchmarked history): O(1)
         // claim/drop, collisions lose detection range, never create false
         // positives, and alloc clears the entry so free/alloc/free is safe.
         static const size_t kQuarantineSize = 32;
 
-        static size_t quarantineBucket(void * p) {
+        static size_t QuarantineBucket(void * p) {
             uintptr_t x = reinterpret_cast<uintptr_t>(p) >> 3;
             x *= 0x9e3779b97f4a7c15ull;
             return static_cast<size_t>((x >> 59) & 31u);
         }
 
-        bool quarantineClaim(void * p) {
+        bool QuarantineClaim(void * p) {
 #if !MEMPOOL_QUARANTINE
             (void)p;
             return false;
 #else
-            void * & slot = quarantine_[quarantineBucket(p)];
+            void * & slot = quarantine_[QuarantineBucket(p)];
             if (slot == p) {
                 return true;
             }
@@ -128,9 +128,9 @@ namespace mgkl {
 #endif
         }
 
-        void quarantineDrop(void * p) {
+        void QuarantineDrop(void * p) {
 #if MEMPOOL_QUARANTINE
-            void * & slot = quarantine_[quarantineBucket(p)];
+            void * & slot = quarantine_[QuarantineBucket(p)];
             if (slot == p) {
                 slot = nullptr;
             }

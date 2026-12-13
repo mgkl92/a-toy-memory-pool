@@ -46,7 +46,7 @@ namespace mgkl {
                                 (unsigned long long)s.freeBytes,
                                 (unsigned long long)s.metadataBlocks) > 0;
 
-        const SizeClassTable & table = sizeClasses();
+        const SizeClassTable & table = SizeClasses();
         // Format v2: every class of the active table is written, idle ones
         // too - a generated replacement table must reconstruct the ladder,
         // not only the traffic.
@@ -57,7 +57,7 @@ namespace mgkl {
                                      "fetched=%llu drains=%llu returned=%llu cached=%llu "
                                      "flushes=%llu requested_bytes=%llu cached_peak=%llu\n",
                                      i, table.sizes[i], table.batch[i], table.ceiling[i],
-                                     table.slots(i),
+                                     table.Slots(i),
                                      (unsigned long long)s.allocs[i],
                                      (unsigned long long)s.frees[i],
                                      (unsigned long long)s.refills[i],

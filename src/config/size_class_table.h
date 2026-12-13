@@ -34,7 +34,7 @@ namespace mgkl {
 
         SizeClassTable();
 
-        size_t classOf(size_t size) const {
+        size_t ClassOf(size_t size) const {
             if (size > MAX_BYTES) {
                 return kNoClass;
             }
@@ -58,26 +58,26 @@ namespace mgkl {
             return lo < count ? lo : kNoClass;
         }
 
-        size_t sizeOf(size_t index) const {
+        size_t SizeOf(size_t index) const {
             return sizes[index];
         }
 
-        size_t spanBytes(size_t index) const {
+        size_t SpanBytes(size_t index) const {
             return static_cast<size_t>(pages[index]) * PAGE_SIZE;
         }
 
-        size_t slots(size_t index) const {
-            return spanBytes(index) / sizes[index];
+        size_t Slots(size_t index) const {
+            return SpanBytes(index) / sizes[index];
         }
     };
 
     // Namespace-scope object rather than a function-local static: the hot
     // path gets a fixed link-time address with no magic-static guard load,
-    // and sizeClasses() inlines away. Built (from ActiveLadder) before main;
+    // and SizeClasses() inlines away. Built (from ActiveLadder) before main;
     // nothing uses it during other TUs' static initialization.
     extern SizeClassTable g_sizeClassTable;
 
-    inline const SizeClassTable & sizeClasses() {
+    inline const SizeClassTable & SizeClasses() {
         return g_sizeClassTable;
     }
 } // namespace mgkl

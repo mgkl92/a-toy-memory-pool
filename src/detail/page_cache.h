@@ -4,7 +4,7 @@
 
 #include "base/common.h"
 #include "base/metadata_slab.h"
-#include "page/page_map.h"
+#include "detail/page_map.h"
 #include "base/span.h"
 #include "base/stats.h"
 
@@ -31,22 +31,22 @@ namespace mgkl {
             }
         }
 
-        Span * allocateSpan(size_t npages);
+        Span * AllocateSpan(size_t npages);
 
-        void deallocateSpan(Span * span);
+        void DeallocateSpan(Span * span);
 
         void releaseFreeSpans(size_t keepBytes);
 
-        size_t freeBytes() const {
+        size_t free_bytes() const {
             return totalBytes_.load(std::memory_order_relaxed);
         }
 
-        PageMap & pageMap() {
+        PageMap & page_map() {
             return pageMap_;
         }
 
-        size_t metadataBlocks() const {
-            return spans_.blocks();
+        size_t metadata_blocks() const {
+            return spans_.block_count();
         }
 
         static const size_t kBucketCount = 17;  // 8 pages .. 8*2^16 pages
@@ -58,15 +58,15 @@ namespace mgkl {
             size_t bytes;                        // guarded by this mutex
         };
 
-        static size_t bucketIndex(size_t npages);
+        static size_t BucketIndex(size_t npages);
 
-        void * systemAlloc(size_t npages);
+        void * SystemAlloc(size_t npages);
 
         void linkFree(Bucket & bucket, Span * span);
 
         void unlinkFree(Bucket & bucket, Span * span);
 
-        void trimTo(size_t keepBytes);
+        void TrimTo(size_t keepBytes);
 
         Bucket buckets_[kBucketCount];
 

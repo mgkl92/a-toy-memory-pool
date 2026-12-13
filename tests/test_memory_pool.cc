@@ -42,14 +42,14 @@ TEST(MemoryPool, memory_pool_accepts_cross_thread_deallocation) {
     using namespace mgkl;
 
     PageCache & pages = DefaultPool().pages();
-    const size_t before = pages.freeBytes();
+    const size_t before = pages.free_bytes();
 
     // Allocate exactly the whole object count of one class-8 span (4096
     // slots), so every object that ever leaves the span comes back: after
     // the worker drains its cache at thread exit, the span must be fully
     // free. Partial counts never satisfy this - the caller's cache keeps
     // the stragglers of the last batch.
-    const size_t count = sizeClasses().slots(sizeClasses().classOf(8));
+    const size_t count = SizeClasses().Slots(SizeClasses().ClassOf(8));
     void * objects[4096];
 
     for (size_t i = 0; i < count; ++i) {
@@ -68,7 +68,7 @@ TEST(MemoryPool, memory_pool_accepts_cross_thread_deallocation) {
     // thread runs the exit flush, which drains them through the central
     // cache until every slot of the span is accounted for. One class-8
     // span is 8 pages.
-    EXPECT_TRUE(pages.freeBytes() >= before + 8 * PAGE_SIZE);
+    EXPECT_TRUE(pages.free_bytes() >= before + 8 * PAGE_SIZE);
 }
 
 TEST(MemoryPool, pool_instances_are_independent) {
@@ -83,15 +83,15 @@ TEST(MemoryPool, pool_instances_are_independent) {
     EXPECT_TRUE(p != nullptr);
     a.Deallocate(p);
 
-    EXPECT_TRUE(a.pages().freeBytes() >= 1024 * 1024);
-    EXPECT_EQ(static_cast<long long>(b.pages().freeBytes()), 0);
+    EXPECT_TRUE(a.pages().free_bytes() >= 1024 * 1024);
+    EXPECT_EQ(static_cast<long long>(b.pages().free_bytes()), 0);
 
     void * q = b.Allocate(64);
     EXPECT_TRUE(q != nullptr);
     b.Deallocate(q);
 
     a.ReleaseFreeSpans(0);
-    EXPECT_EQ(static_cast<long long>(a.pages().freeBytes()), 0);
+    EXPECT_EQ(static_cast<long long>(a.pages().free_bytes()), 0);
 }
 
 TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
@@ -111,7 +111,7 @@ TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
         pool.Deallocate(p);
     }
 
-    const size_t cls64 = sizeClasses().classOf(64);
+    const size_t cls64 = SizeClasses().ClassOf(64);
     pool.SnapshotStats(s);
     EXPECT_EQ(static_cast<long long>(s.allocs[cls64]), 40);
     EXPECT_EQ(static_cast<long long>(s.frees[cls64]), 40);
@@ -123,7 +123,7 @@ TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
     // MAX_BYTES class: ceiling is 2, every span holds one object. Three
     // allocs refill three spans; the third free crosses the ceiling, so one
     // drain keeps one object and returns two - freeing those two spans.
-    const size_t clsMax = sizeClasses().classOf(MAX_BYTES);
+    const size_t clsMax = SizeClasses().ClassOf(MAX_BYTES);
     void * a = pool.Allocate(MAX_BYTES);
     void * b = pool.Allocate(MAX_BYTES);
     void * c = pool.Allocate(MAX_BYTES);
@@ -173,7 +173,7 @@ TEST(MemoryPool, memory_pool_release_returns_free_pages) {
     MemoryPool::Deallocate(p);
 
     MemoryPool::ReleaseFreeMemory();
-    EXPECT_EQ(static_cast<long long>(pages.freeBytes()), 0);
+    EXPECT_EQ(static_cast<long long>(pages.free_bytes()), 0);
 
     void * q = MemoryPool::Allocate(1024 * 1024);
     EXPECT_TRUE(q != nullptr);
@@ -184,7 +184,7 @@ namespace {
     // Mirrors the quarantine bucket function in ThreadCache.cpp: interleaved
     // double-free frees must land in other buckets or eviction of the watched
     // entry makes the death test a coin flip.
-    size_t dfBucket(void * p) {
+    size_t DfBucket(void * p) {
         uintptr_t x = reinterpret_cast<uintptr_t>(p) >> 3;
         x *= 0x9e3779b97f4a7c15ull;
         return static_cast<size_t>((x >> 59) & 31u);
@@ -207,7 +207,7 @@ namespace {
         size_t n = 0;
         while (n < 10) {
             void * q = pool->Allocate(64);
-            if (dfBucket(q) == dfBucket(target)) {
+            if (DfBucket(q) == DfBucket(target)) {
                 pool->Deallocate(q);
                 continue;
             }
@@ -280,7 +280,7 @@ TEST(MemoryPool, quarantine_covers_large_objects) {
 }
 
 namespace {
-    long readVmSizeKiB() {
+    long ReadVmSizeKiB() {
         std::FILE * f = std::fopen("/proc/self/status", "r");
         if (f == nullptr) {
             return 0;
@@ -301,7 +301,7 @@ namespace {
     // death test): the address space is capped a margin above current usage,
     // Allocate must report failure as nullptr, and the frees after it must not
     // corrupt or abort.
-    void oomBody() {
+    void OomBody() {
         // Create and warm the pool BEFORE lowering the limit. Under a
         // sanitizer the very first tracked allocation can make the runtime
         // grow its own bookkeeping vectors; doing that after RLIMIT_AS is
@@ -318,7 +318,7 @@ namespace {
         // headroom allocator-agnostic; the 4 MiB loop below exhausts it under
         // every configuration.
         const long margin = 400L * 1024L;  // KiB
-        const long current = readVmSizeKiB();
+        const long current = ReadVmSizeKiB();
         struct rlimit rl;
         rl.rlim_cur = static_cast<rlim_t>((current + margin) * 1024L);
         rl.rlim_max = rl.rlim_cur;
@@ -361,12 +361,12 @@ TEST(MemoryPool, exhaustion_returns_nullptr_without_aborting) {
     // Manual fork (not EXPECT_EXIT): gtest death-test children are fragile
     // when the child also lowers RLIMIT_AS under a sanitizer - the runtime
     // OOMs during gtest's own post-fork setup. Forking directly and running
-    // oomBody() (which _exits) avoids that entirely and is stable across
+    // OomBody() (which _exits) avoids that entirely and is stable across
     // Debug, Release, ASan and TSan.
     const pid_t kid = fork();
     if (kid == 0) {
-        oomBody();
-        _exit(4);  // unreachable: oomBody never returns
+        OomBody();
+        _exit(4);  // unreachable: OomBody never returns
     }
     ASSERT_TRUE(kid > 0);
 
@@ -381,7 +381,7 @@ TEST(MemoryPool, alignment_contract_holds_for_every_return) {
 
     // Foundation: the ladder must only contain ALIGNMENT multiples, and
     // PAGE_SIZE itself must be a multiple, or slot addressing breaks below.
-    const SizeClassTable & table = sizeClasses();
+    const SizeClassTable & table = SizeClasses();
     for (size_t c = 0; c < table.count; ++c) {
         EXPECT_EQ(table.sizes[c] % ALIGNMENT, size_t(0));
     }
@@ -421,7 +421,7 @@ TEST(MemoryPool, stats_merge_across_threads) {
 #else
 
     Pool & pool = *(new Pool());
-    const size_t cls = sizeClasses().classOf(64);
+    const size_t cls = SizeClasses().ClassOf(64);
 
     // Touch the pool on the calling thread first so its cache exists.
     pool.Deallocate(pool.Allocate(64));
@@ -449,7 +449,7 @@ TEST(MemoryPool, stats_merge_across_threads) {
     EXPECT_TRUE(s.spansAcquired >= 1);
     // Joined threads unregistered; their flushed caches leave no residue,
     // so cached holds only the main thread's refill batch (31 parked + 1
-    // returned by the deallocate).
+    // returned by the Deallocate).
     EXPECT_EQ(static_cast<long long>(s.cached[cls]), 32);
     EXPECT_EQ(static_cast<long long>(s.flushes[cls]), static_cast<long long>(kThreads));
 #endif

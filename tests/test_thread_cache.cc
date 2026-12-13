@@ -5,11 +5,11 @@
 #include <mutex>
 #include <thread>
 
-#include "cache/central_cache.h"
-#include "page/page_cache.h"
+#include "detail/central_cache.h"
+#include "detail/page_cache.h"
 
 #define private public
-#include "cache/thread_cache.h"
+#include "detail/thread_cache.h"
 #undef private
 
 namespace {
@@ -47,14 +47,14 @@ static PoolStats g_stats;
 static PageCache g_pages(g_map, g_stats);
 
 CentralCache::CentralCache(PageCache & pages, PoolStats & stats)
-    : pages_(pages), pageMap_(pages.pageMap()), stats_(stats) {
+    : pages_(pages), pageMap_(pages.page_map()), stats_(stats) {
     for (size_t i = 0; i < kNumClasses; ++i) {
         locks_[i].clear();
     }
     spans_.fill(nullptr);
 }
 
-void * CentralCache::fetchRange(size_t, size_t * countOut) {
+void * CentralCache::FetchRange(size_t, size_t * countOut) {
     if (g_fail_refill) {
         *countOut = 0;
         return nullptr;
@@ -78,7 +78,7 @@ void * CentralCache::fetchRange(size_t, size_t * countOut) {
     return head;
 }
 
-void CentralCache::returnRange(void * head, void * tail, size_t count, size_t) {
+void CentralCache::ReturnRange(void * head, void * tail, size_t count, size_t) {
     g_return_count = count;
     g_return_actual = 1;
 
@@ -101,7 +101,7 @@ void * CentralCache::allocateLarge(size_t) {
     return block;
 }
 
-void CentralCache::deallocateLarge(void *) {
+void CentralCache::DeallocateLarge(void *) {
     ++g_return_count;
 }
 
@@ -142,7 +142,7 @@ TEST(ThreadCache, thread_cache_flushes_cached_objects_on_thread_exit) {
         }
 
         for (void * block : blocks) {
-            cache.deallocate(block, 8);
+            cache.Deallocate(block, 8);
         }
     });
 
@@ -157,8 +157,8 @@ TEST(ThreadCache, thread_cache_flushes_cached_objects_on_thread_exit) {
 TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
     using namespace mgkl;
 
-    const size_t sizeClass = sizeClasses().classOf(2048);
-    const size_t n = sizeClasses().ceiling[sizeClass] + 1;
+    const size_t sizeClass = SizeClasses().ClassOf(2048);
+    const size_t n = SizeClasses().ceiling[sizeClass] + 1;
     const size_t keep = (n / 4 > 1 ? n / 4 : 1);
     const size_t returned = n - keep;
 
@@ -176,7 +176,7 @@ TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
     }
 
     for (size_t i = 0; i < n; ++i) {
-        cache.deallocate(blocks[i], 2048);
+        cache.Deallocate(blocks[i], 2048);
     }
 
     EXPECT_EQ(static_cast<long long>(cache.cls_[sizeClass].size), static_cast<long long>(keep));
@@ -191,8 +191,8 @@ TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
 TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
     using namespace mgkl;
 
-    const size_t sizeClass = sizeClasses().classOf(MAX_BYTES);
-    const size_t n = sizeClasses().ceiling[sizeClass] + 1;
+    const size_t sizeClass = SizeClasses().ClassOf(MAX_BYTES);
+    const size_t n = SizeClasses().ceiling[sizeClass] + 1;
 
     CentralCache central(g_pages, g_stats);
     ThreadCache cache(central, g_stats);
@@ -208,7 +208,7 @@ TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
     }
 
     for (size_t i = 0; i < n; ++i) {
-        cache.deallocate(blocks[i], MAX_BYTES);
+        cache.Deallocate(blocks[i], MAX_BYTES);
     }
 
     EXPECT_EQ(static_cast<long long>(g_return_count), 2);

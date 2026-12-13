@@ -30,13 +30,13 @@ namespace {
     };
 
     // 85% of 24 B, 15% of 96 B: the textbook hot class.
-    size_t pickHotSmall(std::mt19937 & rng) {
+    size_t PickHotSmall(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 99);
         return d(rng) < 85 ? 24 : 96;
     }
 
     // 70% of 33 B requests (40 B class, ~17.5% waste), 1% rare 65000 B.
-    size_t pickSkewFrag(std::mt19937 & rng) {
+    size_t PickSkewFrag(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 99);
         const int r = d(rng);
         if (r < 70) {
@@ -49,7 +49,7 @@ namespace {
     }
 
     // Point masses on awkward ladder spots over a broad background.
-    size_t pickSpiky(std::mt19937 & rng) {
+    size_t PickSpiky(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 99);
         const int r = d(rng);
         if (r < 75) {
@@ -66,7 +66,7 @@ namespace {
     }
 
     // Log-uniform 8 B .. 1 MiB: spans every class and the large path.
-    size_t pickLogUniform(std::mt19937 & rng) {
+    size_t PickLogUniform(std::mt19937 & rng) {
         std::uniform_real_distribution<double> u(0.0, 1.0);
         const double lo = std::log(8.0);
         const double hi = std::log(1048576.0);
@@ -74,7 +74,7 @@ namespace {
     }
 
     // Uniform small sizes, large per-thread working set: cache traffic.
-    size_t pickChurn(std::mt19937 & rng) {
+    size_t PickChurn(std::mt19937 & rng) {
         std::uniform_int_distribution<size_t> d(8, 512);
         return d(rng);
     }
@@ -83,7 +83,7 @@ namespace {
 
     // JSON -> DOM: many tiny numbers/keys, medium strings, container nodes,
     // a rare long text value. Hot tail dominated by small classes.
-    size_t pickJson(std::mt19937 & rng) {  // JSON -> DOM, <1% long-text tail
+    size_t PickJson(std::mt19937 & rng) {  // JSON -> DOM, <1% long-text tail
         static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
         static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};  // sum 100
         if (std::uniform_int_distribution<int>(0,255)(rng) == 0) {
@@ -102,7 +102,7 @@ namespace {
 
     // Entity-component system: small fixed component records churn hard;
     // occasional mesh/texture handles are mid-size.
-    size_t pickEcs(std::mt19937 & rng) {
+    size_t PickEcs(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 99);
         const int r = d(rng);
         if (r < 40) return 16;
@@ -115,7 +115,7 @@ namespace {
 
     // HTTP request handling: header strings, one MTU-sized recv buffer, and
     // a log-normal response body spanning a wide byte range.
-    size_t pickWeb(std::mt19937 & rng) {
+    size_t PickWeb(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 99);
         const int r = d(rng);
         if (r < 25) return 24;      // interned short key
@@ -128,7 +128,7 @@ namespace {
 
     // LRU cache of blobs: key + node live together, values cluster at a few
     // sizes. High churn against a bounded working set.
-    size_t pickLru(std::mt19937 & rng) {
+    size_t PickLru(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 99);
         const int r = d(rng);
         if (r < 30) return 24;
@@ -141,7 +141,7 @@ namespace {
 
     // Particle simulation: uniform AoS records (the hot path) plus periodic
     // huge force-field grids that stress the page/span layer.
-    size_t pickParticle(std::mt19937 & rng) {
+    size_t PickParticle(std::mt19937 & rng) {
         std::uniform_int_distribution<int> d(0, 999);
         const int r = d(rng);
         if (r < 985) return 64;              // particle record
@@ -150,19 +150,19 @@ namespace {
     }
 
     const Workload kWorkloads[] = {
-        {"json-dom", "JSON->DOM: 8..256 weighted + rare 4K", 200, 0.55, pickJson},
-        {"ecs", "ECS: 16/32/64/128 components + mesh/texture", 150, 0.5, pickEcs},
-        {"web", "HTTP: header sizes + 1536 recv + 1K..64K body", 60, 0.5, pickWeb},
-        {"lru-cache", "LRU: keys+nodes 24/40/48 + 512/4K/16K values", 500, 0.52, pickLru},
-        {"particle", "particles 64 + periodic 256K/1M grids", 40, 0.45, pickParticle},
-        {"hot-small", "85% 24B, 15% 96B", 24, 0.52, pickHotSmall},
-        {"skew-frag", "70% 33B, 1% 65000B, rest 400B", 32, 0.55, pickSkewFrag},
-        {"spiky", "75% 24B, 12% 24100B, 1% 61000B, 12% bg", 16, 0.55, pickSpiky},
-        {"mixed-log", "log-uniform 8B..1MiB", 8, 0.6, pickLogUniform},
-        {"churn-threads", "uniform 8..512B, 64 live", 64, 0.5, pickChurn},
+        {"json-dom", "JSON->DOM: 8..256 weighted + rare 4K", 200, 0.55, PickJson},
+        {"ecs", "ECS: 16/32/64/128 components + mesh/texture", 150, 0.5, PickEcs},
+        {"web", "HTTP: header sizes + 1536 recv + 1K..64K body", 60, 0.5, PickWeb},
+        {"lru-cache", "LRU: keys+nodes 24/40/48 + 512/4K/16K values", 500, 0.52, PickLru},
+        {"particle", "particles 64 + periodic 256K/1M grids", 40, 0.45, PickParticle},
+        {"hot-small", "85% 24B, 15% 96B", 24, 0.52, PickHotSmall},
+        {"skew-frag", "70% 33B, 1% 65000B, rest 400B", 32, 0.55, PickSkewFrag},
+        {"spiky", "75% 24B, 12% 24100B, 1% 61000B, 12% bg", 16, 0.55, PickSpiky},
+        {"mixed-log", "log-uniform 8B..1MiB", 8, 0.6, PickLogUniform},
+        {"churn-threads", "uniform 8..512B, 64 live", 64, 0.5, PickChurn},
     };
 
-    void runWorker(const Workload & wl, long ops, unsigned seed) {
+    void RunWorker(const Workload & wl, long ops, unsigned seed) {
         std::mt19937 rng(0x9e3779b9u ^ (seed * 2654435761u));
         std::uniform_int_distribution<int> coin(0, 999);
         const int freeThresh = static_cast<int>(wl.freeProb * 1000.0);
@@ -221,7 +221,7 @@ int main(int argc, char ** argv) {
         std::vector<std::thread> ws;
         const auto t0 = std::chrono::steady_clock::now();
         for (unsigned k = 0; k < threads; ++k) {
-            ws.push_back(std::thread(runWorker, std::cref(wl), ops, k));
+            ws.push_back(std::thread(RunWorker, std::cref(wl), ops, k));
         }
         for (size_t k = 0; k < ws.size(); ++k) {
             ws[k].join();

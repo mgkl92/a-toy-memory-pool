@@ -1,4 +1,4 @@
-#include "page/page_map.h"
+#include "detail/page_map.h"
 
 #include <new>
 
@@ -11,7 +11,7 @@ namespace mgkl {
         Node * node = root_[l1].load(std::memory_order_relaxed);
 
         if (node == nullptr) {
-            node = static_cast<Node *>(nodes_.acquire());
+            node = static_cast<Node *>(nodes_.Acquire());
             for (size_t i = 0; i < kSlots; ++i) {
                 new (&node->kids[i]) std::atomic<Leaf *>(nullptr);
             }
@@ -22,7 +22,7 @@ namespace mgkl {
         Leaf * leaf = node->kids[l2].load(std::memory_order_relaxed);
 
         if (leaf == nullptr) {
-            leaf = static_cast<Leaf *>(leaves_.acquire());
+            leaf = static_cast<Leaf *>(leaves_.Acquire());
             for (size_t i = 0; i < kSlots; ++i) {
                 new (&leaf->slots[i]) std::atomic<Span *>(nullptr);
             }
@@ -32,7 +32,7 @@ namespace mgkl {
         return leaf;
     }
 
-    void PageMap::setRange(Span * span) {
+    void PageMap::SetRange(Span * span) {
         std::lock_guard<std::mutex> lock(mutex_);
 
         Leaf * leaf = nullptr;
@@ -55,7 +55,7 @@ namespace mgkl {
         }
     }
 
-    void PageMap::clearRange(Span * span) {
+    void PageMap::ClearRange(Span * span) {
         std::lock_guard<std::mutex> lock(mutex_);
 
         Leaf * leaf = nullptr;

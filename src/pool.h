@@ -2,11 +2,11 @@
 #define MEMPOOL_SRC_POOL_H_
 
 
-#include "cache/central_cache.h"
-#include "page/page_cache.h"
-#include "page/page_map.h"
+#include "detail/central_cache.h"
+#include "detail/page_cache.h"
+#include "detail/page_map.h"
 #include "base/stats.h"
-#include "cache/thread_cache.h"
+#include "detail/thread_cache.h"
 
 #include <memory>
 #include <utility>
@@ -27,7 +27,7 @@ namespace mgkl {
         Pool();
 
         void * Allocate(size_t size) {
-            return threadCache().allocate(size);
+            return ThisThreadCache().allocate(size);
         }
 
         void Deallocate(void * p) {
@@ -35,18 +35,18 @@ namespace mgkl {
                 return;
             }
 
-            Span * span = pageMap_.get(p);
+            Span * span = pageMap_.GetSpan(p);
             if (span == nullptr) {
                 abortForeign(p);
             }
 
-            ThreadCache & cache = threadCache();
+            ThreadCache & cache = ThisThreadCache();
             if (span->sizeClass == SizeClassTable::kLargeClass) {
-                cache.deallocateLarge(p);
+                cache.DeallocateLarge(p);
                 return;
             }
 
-            cache.deallocateSpan(p, span->sizeClass);
+            cache.DeallocateSpan(p, span->sizeClass);
         }
 
         void ReleaseFreeSpans(size_t keepBytes) {
@@ -73,7 +73,7 @@ namespace mgkl {
         }
 
     private:
-        ThreadCache & threadCache();
+        ThreadCache & ThisThreadCache();
 
         static void abortForeign(void * p);
 

@@ -35,11 +35,11 @@ namespace {
         int version = 0;
     };
 
-    uint64_t parseU(const char * kv) {
+    uint64_t ParseU(const char * kv) {
         return std::strtoull(kv, nullptr, 10);
     }
 
-    bool load(const char * path, Dump & d) {
+    bool LoadDump(const char * path, Dump & d) {
         std::FILE * f = std::fopen(path, "r");
         if (f == nullptr) {
             std::printf("cannot open %s\n", path);
@@ -73,39 +73,39 @@ namespace {
                 const char * t = line + 6;
                 for (const char * kv = std::strstr(t, "allocs="); kv && kv < t + 30;
                      kv = nullptr) {
-                    d.largeAllocs = parseU(kv + 7);
+                    d.largeAllocs = ParseU(kv + 7);
                     break;
                 }
                 if (const char * q = std::strstr(t, "requested_bytes=")) {
-                    d.largeReq = parseU(q + 16);
+                    d.largeReq = ParseU(q + 16);
                 }
                 if (const char * q = std::strstr(t, "frees=")) {
-                    d.largeFrees = parseU(q + 6);
+                    d.largeFrees = ParseU(q + 6);
                 }
             } else if (std::strncmp(line, "spans ", 6) == 0) {
                 const char * t = line + 6;
                 if (const char * q = std::strstr(t, "acquired=")) {
-                    d.spansAcq = parseU(q + 9);
+                    d.spansAcq = ParseU(q + 9);
                 }
                 if (const char * q = std::strstr(t, "released=")) {
-                    d.spansRel = parseU(q + 9);
+                    d.spansRel = ParseU(q + 9);
                 }
             } else if (std::strncmp(line, "pages ", 6) == 0) {
                 const char * t = line + 6;
                 if (const char * q = std::strstr(t, "mmap=")) {
-                    d.mmaps = parseU(q + 5);
+                    d.mmaps = ParseU(q + 5);
                 }
                 if (const char * q = std::strstr(t, "munmap=")) {
-                    d.unmmaps = parseU(q + 7);
+                    d.unmmaps = ParseU(q + 7);
                 }
                 if (const char * q = std::strstr(t, "unmapped_bytes=")) {
-                    d.unmapped = parseU(q + 15);
+                    d.unmapped = ParseU(q + 15);
                 }
                 if (const char * q = std::strstr(t, "free_bytes=")) {
-                    d.freeBytes = parseU(q + 11);
+                    d.freeBytes = ParseU(q + 11);
                 }
                 if (const char * q = std::strstr(t, "metadata_blocks=")) {
-                    d.meta = parseU(q + 16);
+                    d.meta = ParseU(q + 16);
                 }
             }
         }
@@ -118,7 +118,7 @@ namespace {
         return true;
     }
 
-    size_t round8Up(size_t v) {
+    size_t Round8Up(size_t v) {
         return (v + 7) & ~static_cast<size_t>(7);
     }
 
@@ -132,7 +132,7 @@ namespace {
         uint64_t insertSize = 0;
     };
 
-    std::string suggest(const Row & r, uint64_t totalAllocs, size_t active, Advice & a) {
+    std::string Suggest(const Row & r, uint64_t totalAllocs, size_t active, Advice & a) {
         std::string out;
         char buf[256];
 
@@ -145,7 +145,7 @@ namespace {
         const double sharePct = totalAllocs ? 100.0 * r.allocs / totalAllocs : 0.0;
         const bool enough = r.allocs >= 100;
 
-        // structural: batch beyond a single span's capacity (fetchRange
+        // structural: batch beyond a single span's capacity (FetchRange
         // pulls from one span, so the rest of the claim was fictional)
         if (r.batch > r.slots && r.slots > 0) {
             a.setBatch = true;
@@ -165,7 +165,7 @@ namespace {
 
         if (enough && sharePct >= 5.0 && fragPct > 9.0) {
             const uint64_t avgReq = r.requestedBytes / r.allocs;
-            const size_t mid = round8Up((avgReq + r.size) / 2);
+            const size_t mid = Round8Up((avgReq + r.size) / 2);
             if (mid < r.size && mid > avgReq / 2) {
                 a.insert = true;
                 a.insertSize = mid;
@@ -244,7 +244,7 @@ namespace {
     const uint64_t kLengthFactor = 32;
     const size_t kMaxClasses = 128;
 
-    uint64_t transferCount(uint64_t sz) {
+    uint64_t TransferCount(uint64_t sz) {
         uint64_t n = kTransferBytes / sz;
         if (n < 2) {
             return 2;
@@ -259,7 +259,7 @@ namespace {
         uint64_t pages, slots, batch, ceiling;
     };
 
-    Derived derive(uint64_t sz) {
+    Derived Derive(uint64_t sz) {
         Derived d;
         d.pages = (sz + kPageSize - 1) / kPageSize;
         if (sz <= 8 * kPageSize && d.pages < 8) {
@@ -268,11 +268,11 @@ namespace {
         d.slots = (d.pages * kPageSize) / sz;
 
         // Mirror src/Common.hpp EXACTLY: batch clamps to span slots, but the
-        // ceiling floor/step uses the UNCLAMPED transfer count (cacheCeiling
+        // ceiling floor/step uses the UNCLAMPED transfer count (CacheCeiling
         // computes it independently). Deviating here silently changed class
         // policy and was caught only by running the suite against a custom
         // table build.
-        const uint64_t tc = transferCount(sz);
+        const uint64_t tc = TransferCount(sz);
         d.batch = tc < d.slots ? tc : d.slots;
         d.ceiling = kTransferBytes / sz;
         if (d.ceiling < tc) {
@@ -292,7 +292,7 @@ namespace {
         int adviceRow;  // index into dump rows, or -1 for inserted
     };
 
-    bool emitTable(const Dump & d, const char * dumpPath, const char * path) {
+    bool EmitTable(const Dump & d, const char * dumpPath, const char * path) {
         uint64_t total = d.largeAllocs;
         for (size_t k = 0; k < d.rows.size(); ++k) {
             total += d.rows[k].allocs;
@@ -300,7 +300,7 @@ namespace {
 
         std::vector<Advice> advices(d.rows.size());
         for (size_t i = 0; i < d.rows.size(); ++i) {
-            suggest(d.rows[i], total, d.rows.size(), advices[i]);
+            Suggest(d.rows[i], total, d.rows.size(), advices[i]);
         }
 
         std::vector<Entry> table;
@@ -328,7 +328,7 @@ namespace {
         std::vector<Derived> der(table.size());
         std::vector<uint64_t> batch(table.size()), ceiling(table.size());
         for (size_t i = 0; i < table.size(); ++i) {
-            der[i] = derive(table[i].size);
+            der[i] = Derive(table[i].size);
             batch[i] = der[i].batch;
             ceiling[i] = der[i].ceiling;
 
@@ -418,7 +418,7 @@ int main(int argc, char ** argv) {
     }
 
     Dump d;
-    if (!load(argv[pos], d)) {
+    if (!LoadDump(argv[pos], d)) {
         return 1;
     }
 
@@ -454,7 +454,7 @@ int main(int argc, char ** argv) {
                     retPct, fragPct);
 
         Advice a;
-        const std::string advice = suggest(r, totalAllocs, active, a);
+        const std::string advice = Suggest(r, totalAllocs, active, a);
         std::printf("%s\n", advice.c_str());
 
         if (advice != "ok") {
@@ -509,7 +509,7 @@ int main(int argc, char ** argv) {
                         d.version);
             return 1;
         }
-        if (!emitTable(d, argv[pos], emitPath)) {
+        if (!EmitTable(d, argv[pos], emitPath)) {
             return 1;
         }
     }

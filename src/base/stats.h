@@ -203,7 +203,7 @@ namespace mgkl {
         // from a pool the OS refuses to grow).
         ThreadStats * RegisterThread() {
             std::lock_guard<std::mutex> lock(mutex_);
-            void * mem = threads_.acquire();
+            void * mem = threads_.Acquire();
             ThreadStats * t = mem == nullptr ? &fallback_ : static_cast<ThreadStats *>(mem);
 
             if (t != &fallback_) {
@@ -230,7 +230,7 @@ namespace mgkl {
             // into the permanent sum before the block goes back to the slab.
             if (t != &fallback_) {
                 t->Accumulate(retired_);
-                threads_.release(t);
+                threads_.Release(t);
             }
         }
 

@@ -21,7 +21,7 @@ namespace mgkl {
     constexpr size_t THREAD_CACHE_BYTES_PER_CLASS = 64 * 1024;
     constexpr size_t MAX_LENGTH_FACTOR = 32;
 
-    inline size_t transferCount(size_t size) {
+    inline size_t TransferCount(size_t size) {
         size_t count = TRANSFER_BYTES / size;
 
         if (count < MIN_TRANSFER_OBJECTS) {
@@ -35,8 +35,8 @@ namespace mgkl {
         return count;
     }
 
-    inline size_t cacheCeiling(size_t size) {
-        const size_t batch = transferCount(size);
+    inline size_t CacheCeiling(size_t size) {
+        const size_t batch = TransferCount(size);
         size_t ceiling = THREAD_CACHE_BYTES_PER_CLASS / size;
 
         if (ceiling < batch) {

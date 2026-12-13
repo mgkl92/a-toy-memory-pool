@@ -19,7 +19,7 @@ namespace mgkl {
         blockCount_ = 0;
     }
 
-    void * MetadataSlab::acquire() {
+    void * MetadataSlab::Acquire() {
         std::lock_guard<std::mutex> lock(mutex_);
 
         if (free_ != nullptr) {
@@ -46,12 +46,12 @@ namespace mgkl {
         return record;
     }
 
-    size_t MetadataSlab::blocks() const {
+    size_t MetadataSlab::block_count() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return blockCount_;
     }
 
-    void MetadataSlab::release(void * record) {
+    void MetadataSlab::Release(void * record) {
         // Caller must make sure that `record` is not NULL.
         std::lock_guard<std::mutex> lock(mutex_);
         FreeNode * node = static_cast<FreeNode *>(record);

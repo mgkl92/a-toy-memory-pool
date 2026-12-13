@@ -23,11 +23,11 @@ namespace mgkl {
     public:
         PageMap();
 
-        void setRange(Span * span);
+        void SetRange(Span * span);
 
-        void clearRange(Span * span);
+        void ClearRange(Span * span);
 
-        Span * get(void * block) const {
+        Span * GetSpan(void * block) const {
             const uintptr_t page = reinterpret_cast<uintptr_t>(block) / PAGE_SIZE;
 
             Node * node = root_[page >> (2 * kBits)].load(std::memory_order_acquire);

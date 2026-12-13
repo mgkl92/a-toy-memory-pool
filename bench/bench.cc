@@ -66,7 +66,7 @@ namespace {
 #endif
     };
 
-    uint64_t splitMix64(uint64_t & state) {
+    uint64_t SplitMix64(uint64_t & state) {
         state += 0x9e3779b97f4a7c15ull;
         uint64_t z = state;
         z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
@@ -81,7 +81,7 @@ namespace {
     const size_t kLruSet = 500;
     const size_t kParticleSet = 40;
 
-    size_t liveSetFor(const char * workload) {
+    size_t LiveSetFor(const char * workload) {
         if (std::strcmp(workload, "json-dom") == 0) return kJsonSet;
         if (std::strcmp(workload, "ecs") == 0) return kEcsSet;
         if (std::strcmp(workload, "web") == 0) return kWebSet;
@@ -97,13 +97,13 @@ namespace {
     // from the same split-mix stream so every backend sees identical size
     // sequences).
 
-    size_t pickJson(uint64_t & rng) {  // JSON -> DOM, <1% long-text tail
+    size_t PickJson(uint64_t & rng) {  // JSON -> DOM, <1% long-text tail
         static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
         static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};  // sum 100
-        if (splitMix64(rng) % 256 == 0) {
+        if (SplitMix64(rng) % 256 == 0) {
             return 4096;  // ~0.4% long string/number blob
         }
-        const uint64_t r = splitMix64(rng) % 100;
+        const uint64_t r = SplitMix64(rng) % 100;
         unsigned acc = 0;
         for (size_t i = 0; i < 9; ++i) {
             acc += static_cast<unsigned>(freq[i]);
@@ -114,8 +114,8 @@ namespace {
         return w[8];
     }
 
-    size_t pickEcs(uint64_t & rng) {   // entity-component system
-        const uint64_t r = splitMix64(rng) % 100;
+    size_t PickEcs(uint64_t & rng) {   // entity-component system
+        const uint64_t r = SplitMix64(rng) % 100;
         if (r < 40) return 16;
         if (r < 70) return 32;
         if (r < 85) return 64;
@@ -124,18 +124,18 @@ namespace {
         return 65536;
     }
 
-    size_t pickWeb(uint64_t & rng) {   // request buffers + log-bucketed bodies
-        const uint64_t r = splitMix64(rng) % 100;
+    size_t PickWeb(uint64_t & rng) {   // request buffers + log-bucketed bodies
+        const uint64_t r = SplitMix64(rng) % 100;
         if (r < 25) return 24;
         if (r < 45) return 40;
         if (r < 60) return 56;
         if (r < 85) return 1536;
-        const uint64_t k = splitMix64(rng) % 6;   // 1K..32K, no libm on the path
+        const uint64_t k = SplitMix64(rng) % 6;   // 1K..32K, no libm on the path
         return 1024ull << k;
     }
 
-    size_t pickLru(uint64_t & rng) {
-        const uint64_t r = splitMix64(rng) % 100;
+    size_t PickLru(uint64_t & rng) {
+        const uint64_t r = SplitMix64(rng) % 100;
         if (r < 30) return 24;
         if (r < 55) return 40;
         if (r < 75) return 48;
@@ -144,10 +144,10 @@ namespace {
         return 16384;
     }
 
-    size_t pickSmallMulti(uint64_t & rng) {  // json small classes, no 4K tail
+    size_t PickSmallMulti(uint64_t & rng) {  // json small classes, no 4K tail
         static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
         static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};
-        const uint64_t r = splitMix64(rng) % 200;
+        const uint64_t r = SplitMix64(rng) % 200;
         unsigned acc = 0;
         for (size_t i = 0; i < 9; ++i) {
             acc += static_cast<unsigned>(freq[i]);
@@ -156,14 +156,14 @@ namespace {
         return w[8];
     }
 
-    size_t pickParticle(uint64_t & rng) {
-        const uint64_t r = splitMix64(rng) % 1000;
+    size_t PickParticle(uint64_t & rng) {
+        const uint64_t r = SplitMix64(rng) % 1000;
         if (r < 985) return 64;
         if (r < 995) return 262144;
         return 1048576;
     }
 
-    size_t requestSize(const char * workload, size_t op, uint64_t & rng) {
+    size_t RequestSize(const char * workload, size_t op, uint64_t & rng) {
         if (std::strcmp(workload, "small64") == 0) {
             return 64;
         }
@@ -171,25 +171,25 @@ namespace {
             return kMixedSizes[op % 5];
         }
         if (std::strcmp(workload, "churn") == 0) {
-            return 1 + static_cast<size_t>(splitMix64(rng) % 512);
+            return 1 + static_cast<size_t>(SplitMix64(rng) % 512);
         }
         if (std::strcmp(workload, "json-dom") == 0) {
-            return pickJson(rng);
+            return PickJson(rng);
         }
         if (std::strcmp(workload, "ecs") == 0) {
-            return pickEcs(rng);
+            return PickEcs(rng);
         }
         if (std::strcmp(workload, "web") == 0) {
-            return pickWeb(rng);
+            return PickWeb(rng);
         }
         if (std::strcmp(workload, "lru-cache") == 0) {
-            return pickLru(rng);
+            return PickLru(rng);
         }
         if (std::strcmp(workload, "particle") == 0) {
-            return pickParticle(rng);
+            return PickParticle(rng);
         }
         if (std::strcmp(workload, "small-multi") == 0) {
-            return pickSmallMulti(rng);
+            return PickSmallMulti(rng);
         }
         if (std::strcmp(workload, "s64-live") == 0) {
             return 64;
@@ -202,10 +202,10 @@ namespace {
         unsigned nulls;
     };
 
-    void runWorker(const Backend & b, const char * workload, long ops,
+    void RunWorker(const Backend & b, const char * workload, long ops,
                    unsigned seed, WorkerResult * out) {
         uint64_t rng = 0x243f6a8885a308d3ull ^ (seed * 0x9e3779b97f4a7c15ull);
-        const size_t setCap = liveSetFor(workload);
+        const size_t setCap = LiveSetFor(workload);
         const bool bounded = std::strcmp(workload, "churn") == 0 ||
                              std::strcmp(workload, "small-multi") == 0 ||
                              std::strcmp(workload, "s64-live") == 0 ||
@@ -223,7 +223,7 @@ namespace {
         unsigned nulls = 0;
 
         for (long op = 0; op < ops; ++op) {
-            void * p = b.alloc(requestSize(workload, static_cast<size_t>(op), rng));
+            void * p = b.alloc(RequestSize(workload, static_cast<size_t>(op), rng));
             if (p == nullptr) {
                 ++nulls;
                 continue;
@@ -252,7 +252,7 @@ namespace {
         out->nulls = nulls;
     }
 
-    long readVmHwmKiB() {
+    long ReadVmHwmKiB() {
         FILE * f = std::fopen("/proc/self/status", "r");
         if (f == nullptr) {
             return -1;
@@ -305,7 +305,7 @@ int main(int argc, char ** argv) {
 
     const auto t0 = std::chrono::steady_clock::now();
     for (unsigned k = 0; k < threads; ++k) {
-        workers.push_back(std::thread(runWorker, std::cref(*backend), workload,
+        workers.push_back(std::thread(RunWorker, std::cref(*backend), workload,
                                       ops, k, &results[k]));
     }
     for (size_t k = 0; k < workers.size(); ++k) {
@@ -323,6 +323,6 @@ int main(int argc, char ** argv) {
     const double mops = totalOps / (wallMs * 1000.0);  // ops in ms -> Mops/s
 
     std::printf("%s,%s,%u,%ld,%.1f,%.2f,%ld,%u\n", backend->name, workload,
-                threads, ops, wallMs, mops, readVmHwmKiB(), nulls);
+                threads, ops, wallMs, mops, ReadVmHwmKiB(), nulls);
     return nulls == 0 ? 0 : 1;
 }

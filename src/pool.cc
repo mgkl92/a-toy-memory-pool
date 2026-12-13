@@ -28,7 +28,7 @@ namespace mgkl {
 
     Pool::Pool() : pages_(pageMap_, stats_), central_(pages_, stats_) {}
 
-    ThreadCache & Pool::threadCache() {
+    ThreadCache & Pool::ThisThreadCache() {
         if (g_holder.lastPool == this) {
             return *g_holder.lastCache;
         }
@@ -57,8 +57,8 @@ namespace mgkl {
 
     void Pool::SnapshotStats(StatsSnapshot & out) {
         stats_.Snapshot(out);
-        out.freeBytes = pages_.freeBytes();
-        out.metadataBlocks = pages_.metadataBlocks();
+        out.freeBytes = pages_.free_bytes();
+        out.metadataBlocks = pages_.metadata_blocks();
     }
 
     Pool g_defaultPool;

@@ -1,4 +1,4 @@
-#include "cache/thread_cache.h"
+#include "detail/thread_cache.h"
 
 #include <cassert>
 #include <cstdio>
@@ -6,23 +6,23 @@
 #include <cstddef>
 
 namespace mgkl {
-    void ThreadCache::abortDoubleFree(void * p) {
+    void ThreadCache::AbortDoubleFree(void * p) {
         std::fprintf(stderr, "mgkl: double free of %p\n", p);
         std::abort();
     }
 
-    void * ThreadCache::allocateSlow(size_t sizeClass, size_t size) {
-        void * fromCentral = fetchFromCentralCache(sizeClass);
+    void * ThreadCache::AllocateSlow(size_t sizeClass, size_t size) {
+        void * fromCentral = FetchFromCentralCache(sizeClass);
         if (fromCentral != nullptr) {
             assert(0 == (reinterpret_cast<uintptr_t>(fromCentral) & (ALIGNMENT - 1)));
-            quarantineDrop(fromCentral);
+            QuarantineDrop(fromCentral);
             local_->OnAlloc(sizeClass, size);
         }
         return fromCentral;
     }
 
     ThreadCache::~ThreadCache() {
-        const SizeClassTable & table = sizeClasses();
+        const SizeClassTable & table = SizeClasses();
 
         for (size_t sizeClass = 0; sizeClass < table.count; ++sizeClass) {
             void * head = cls_[sizeClass].head;
@@ -44,7 +44,7 @@ namespace mgkl {
                 ++count;
             }
 
-            central_.returnRange(head, tail, count, sizeClass);
+            central_.ReturnRange(head, tail, count, sizeClass);
             local_->OnFlush(sizeClass, count);
 
             cls_[sizeClass].head = nullptr;
@@ -57,13 +57,13 @@ namespace mgkl {
         stats_.UnregisterThread(local_);
     }
 
-    bool ThreadCache::shouldReturnToCentralCache(size_t sizeClass) {
-        return (cls_[sizeClass].size > sizeClasses().ceiling[sizeClass]);
+    bool ThreadCache::ShouldReturnToCentralCache(size_t sizeClass) {
+        return (cls_[sizeClass].size > SizeClasses().ceiling[sizeClass]);
     }
 
-    void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {
+    void * ThreadCache::FetchFromCentralCache(size_t sizeClass) {
         size_t batchNum = 0;
-        void * start = central_.fetchRange(sizeClass, &batchNum);
+        void * start = central_.FetchRange(sizeClass, &batchNum);
         if (start == nullptr) {
             return nullptr;
         }
@@ -80,7 +80,7 @@ namespace mgkl {
         return res;
     }
 
-    void ThreadCache::returnToCentralCache(void * start, size_t sizeClass) {
+    void ThreadCache::ReturnToCentralCache(void * start, size_t sizeClass) {
         size_t batchNum = cls_[sizeClass].size;
 
         if (start == nullptr || batchNum <= 1) {
@@ -119,7 +119,7 @@ namespace mgkl {
             ++count;
         }
 
-        central_.returnRange(nextNode, tail, count, sizeClass);
+        central_.ReturnRange(nextNode, tail, count, sizeClass);
         local_->OnDrain(sizeClass, count);
     }
 } // namespace mgkl
