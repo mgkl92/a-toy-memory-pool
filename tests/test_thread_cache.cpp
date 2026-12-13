@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "CentralCache.hpp"
+#include "PageCache.hpp"
 
 #define private public
 #include "ThreadCache.hpp"
@@ -41,7 +42,10 @@ size_t chainLength(void * head, size_t cap) {
 
 namespace mgkl {
 
-CentralCache::CentralCache() : pageMap_(nullptr) {
+static PageMap g_map;
+static PageCache g_pages(g_map);
+
+CentralCache::CentralCache(PageCache & pages) : pages_(pages), pageMap_(pages.pageMap()) {
     for (size_t i = 0; i < kNumClasses; ++i) {
         locks_[i].clear();
     }
@@ -101,37 +105,39 @@ void CentralCache::deallocateLarge(void *) {
 TEST(thread_cache_failed_refill_keeps_the_count_at_zero) {
     using namespace mgkl;
 
-    ThreadCache * cache = ThreadCache::getInstance();
-    CHECK(cache != nullptr);
+    CentralCache central(g_pages);
+    ThreadCache cache(central);
 
-    void * first = cache->allocate(8);
+    void * first = cache.allocate(8);
     CHECK(first == blockAt(0));
 
     g_fail_refill = true;
-    void * second = cache->allocate(8);
+    void * second = cache.allocate(8);
     g_fail_refill = false;
 
     CHECK(second == nullptr);
-    CHECK_EQ(static_cast<long long>(cache->freeListSize_[0]), 0);
+    CHECK_EQ(static_cast<long long>(cache.freeListSize_[0]), 0);
 }
 
 TEST(thread_cache_flushes_cached_objects_on_thread_exit) {
     using namespace mgkl;
 
+    CentralCache central_host(g_pages);
+
     g_refill_batch = 8;
     g_return_count = 0;
     g_return_actual = 0;
 
-    std::thread worker([] {
-        ThreadCache * cache = ThreadCache::getInstance();
+    std::thread worker([&central_host] {
+        ThreadCache cache(central_host);
         void * blocks[8];
 
         for (void *& block : blocks) {
-            block = cache->allocate(8);
+            block = cache.allocate(8);
         }
 
         for (void * block : blocks) {
-            cache->deallocate(block, 8);
+            cache.deallocate(block, 8);
         }
     });
 
@@ -151,7 +157,8 @@ TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
     const size_t keep = (n / 4 > 1 ? n / 4 : 1);
     const size_t returned = n - keep;
 
-    ThreadCache * cache = ThreadCache::getInstance();
+    CentralCache central(g_pages);
+    ThreadCache cache(central);
     g_refill_batch = n;
     g_return_count = 0;
     g_return_actual = 0;
@@ -159,16 +166,16 @@ TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
     void * blocks[40];
 
     for (size_t i = 0; i < n; ++i) {
-        blocks[i] = cache->allocate(2048);
+        blocks[i] = cache.allocate(2048);
         CHECK(blocks[i] != nullptr);
     }
 
     for (size_t i = 0; i < n; ++i) {
-        cache->deallocate(blocks[i], 2048);
+        cache.deallocate(blocks[i], 2048);
     }
 
-    CHECK_EQ(static_cast<long long>(cache->freeListSize_[sizeClass]), static_cast<long long>(keep));
-    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[sizeClass], 100)),
+    CHECK_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), static_cast<long long>(keep));
+    CHECK_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)),
              static_cast<long long>(keep));
     CHECK_EQ(static_cast<long long>(g_return_count), static_cast<long long>(returned));
     CHECK_EQ(static_cast<long long>(g_return_actual), static_cast<long long>(returned));
@@ -182,7 +189,8 @@ TEST(thread_cache_large_class_hoards_only_a_few_objects) {
     const size_t sizeClass = sizeClasses().classOf(MAX_BYTES);
     const size_t n = sizeClasses().ceiling[sizeClass] + 1;
 
-    ThreadCache * cache = ThreadCache::getInstance();
+    CentralCache central(g_pages);
+    ThreadCache cache(central);
     g_refill_batch = n + 1;
     g_return_count = 0;
     g_return_actual = 0;
@@ -190,18 +198,18 @@ TEST(thread_cache_large_class_hoards_only_a_few_objects) {
     void * blocks[3];
 
     for (size_t i = 0; i < n; ++i) {
-        blocks[i] = cache->allocate(MAX_BYTES);
+        blocks[i] = cache.allocate(MAX_BYTES);
         CHECK(blocks[i] != nullptr);
     }
 
     for (size_t i = 0; i < n; ++i) {
-        cache->deallocate(blocks[i], MAX_BYTES);
+        cache.deallocate(blocks[i], MAX_BYTES);
     }
 
     CHECK_EQ(static_cast<long long>(g_return_count), 2);
     CHECK_EQ(static_cast<long long>(g_return_actual), 2);
-    CHECK_EQ(static_cast<long long>(cache->freeListSize_[sizeClass]), 2);
-    CHECK_EQ(static_cast<long long>(chainLength(cache->freeList_[sizeClass], 100)), 2);
+    CHECK_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), 2);
+    CHECK_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)), 2);
 
     g_refill_batch = 1;
 }

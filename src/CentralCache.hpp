@@ -6,14 +6,12 @@
 #include <atomic>
 
 namespace mgkl {
+    class PageCache;
     class PageMap;
 
     class CentralCache {
     public:
-        static CentralCache & getInstance() {
-            static CentralCache instance;
-            return instance;
-        }
+        explicit CentralCache(PageCache & pages);
 
         void * fetchRange(size_t sizeClass);
         void returnRange(void * head, void * tail, size_t count, size_t sizeClass);
@@ -23,8 +21,6 @@ namespace mgkl {
 
     private:
         static const size_t kNumClasses = SizeClassTable::kMaxClasses;
-
-        CentralCache();
 
         Span * createSpanLocked(size_t sizeClass);
 
@@ -37,6 +33,8 @@ namespace mgkl {
 
         std::array<Span *, kNumClasses> spans_;
 
-        PageMap * pageMap_;
+        PageCache & pages_;
+
+        PageMap & pageMap_;
     };
 } // namespace mgkl

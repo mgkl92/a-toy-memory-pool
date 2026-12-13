@@ -5,7 +5,7 @@ project(MemoryPool LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
-include_directories(include)
+include_directories(include src)
 
 add_library(${PROJECT_NAME} STATIC
   src/ThreadCache.cpp
@@ -14,6 +14,8 @@ add_library(${PROJECT_NAME} STATIC
   src/PageMap.cpp
   src/MetadataSlab.cpp
   src/SizeClassTable.cpp
+  src/Pool.cpp
+  src/MemoryPool.cpp
 )
 
 find_package(Threads REQUIRED)
@@ -34,6 +36,7 @@ if(MEMPOOL_BUILD_TESTS)
     tests/test_main.cpp
     tests/test_thread_cache.cpp
     src/ThreadCache.cpp
+    src/MetadataSlab.cpp
     src/SizeClassTable.cpp
   )
   target_link_libraries(thread_cache_tests PRIVATE Threads::Threads)
@@ -45,4 +48,11 @@ if(MEMPOOL_BUILD_TESTS)
   )
   target_link_libraries(central_cache_tests PRIVATE ${PROJECT_NAME})
   add_test(NAME central_cache_tests COMMAND central_cache_tests)
+
+  add_executable(pool_tests
+    tests/test_main.cpp
+    tests/test_memory_pool.cpp
+  )
+  target_link_libraries(pool_tests PRIVATE ${PROJECT_NAME})
+  add_test(NAME pool_tests COMMAND pool_tests)
 endif()

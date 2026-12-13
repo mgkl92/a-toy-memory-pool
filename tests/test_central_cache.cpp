@@ -1,9 +1,6 @@
 #include "test_util.hpp"
 
-#include "CentralCache.hpp"
-#include "PageCache.hpp"
-#include "SizeClassTable.hpp"
-#include "ThreadCache.hpp"
+#include "Pool.hpp"
 
 #include <thread>
 
@@ -30,7 +27,8 @@ TEST(central_cache_reuses_a_span_after_a_partial_return) {
     const size_t slots = table.slots(sizeClass);
     const size_t half = slots / 2;
 
-    CentralCache & central = CentralCache::getInstance();
+    Pool pool;
+    CentralCache & central = pool.central();
 
     void * batch = central.fetchRange(sizeClass);
     CHECK(batch != nullptr);
@@ -67,8 +65,9 @@ TEST(central_cache_returns_a_fully_free_large_span_to_the_page_cache) {
     const SizeClassTable & table = sizeClasses();
     const size_t sizeClass = table.classOf(33 * 1024);
 
-    PageCache & pageCache = PageCache::getInstance();
-    CentralCache & central = CentralCache::getInstance();
+    Pool pool;
+    PageCache & pageCache = pool.pages();
+    CentralCache & central = pool.central();
 
     const size_t before = pageCache.freeBytes();
     CHECK_EQ(static_cast<long long>(table.slots(sizeClass)), 1);
@@ -92,7 +91,8 @@ TEST(central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
     CHECK_EQ(static_cast<long long>(table.pages[class_a]),
              static_cast<long long>(table.pages[class_b]));
 
-    CentralCache & central = CentralCache::getInstance();
+    Pool pool;
+    CentralCache & central = pool.central();
 
     void * batch = central.fetchRange(class_a);
     CHECK(batch != nullptr);
@@ -123,21 +123,23 @@ TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
     CHECK_EQ(static_cast<long long>(table.pages[class_a]),
              static_cast<long long>(table.pages[class_b]));
 
+    Pool pool;
+
     void * first = nullptr;
 
-    std::thread worker([class_a, slots, &first] {
+    std::thread worker([&pool, class_a, slots, &first] {
         const size_t size = sizeClasses().sizeOf(class_a);
-        ThreadCache * cache = ThreadCache::getInstance();
+        ThreadCache cache(pool.central());
         void * blocks[8];
 
         for (size_t i = 0; i < slots; ++i) {
-            blocks[i] = cache->allocate(size);
+            blocks[i] = cache.allocate(size);
         }
 
         first = blocks[0];
 
         for (size_t i = 0; i < slots; ++i) {
-            cache->deallocate(blocks[i], size);
+            cache.deallocate(blocks[i], size);
         }
     });
 
@@ -145,15 +147,16 @@ TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
 
     CHECK(first != nullptr);
 
-    void * got = CentralCache::getInstance().fetchRange(class_b);
+    void * got = pool.central().fetchRange(class_b);
     CHECK(got == first);
 }
 
 TEST(thread_cache_large_objects_live_in_the_page_heap) {
     using namespace mgkl;
 
-    ThreadCache & cache = *ThreadCache::getInstance();
-    PageCache & pages = PageCache::getInstance();
+    Pool pool;
+    ThreadCache cache(pool.central());
+    PageCache & pages = pool.pages();
 
     const size_t bytes = 1024 * 1024;
     const size_t before = pages.freeBytes();
@@ -181,8 +184,9 @@ TEST(thread_cache_large_objects_live_in_the_page_heap) {
 TEST(central_cache_large_objects_round_trip_exact_pages) {
     using namespace mgkl;
 
-    CentralCache & central = CentralCache::getInstance();
-    PageCache & pages = PageCache::getInstance();
+    Pool pool;
+    CentralCache & central = pool.central();
+    PageCache & pages = pool.pages();
 
     const size_t small = 700 * 1024;
     const size_t big = 2 * 1024 * 1024;
@@ -207,7 +211,8 @@ TEST(central_cache_large_objects_round_trip_exact_pages) {
 TEST(central_cache_refill_returns_a_batch) {
     using namespace mgkl;
 
-    CentralCache & central = CentralCache::getInstance();
+    Pool pool;
+    CentralCache & central = pool.central();
 
     void * first = central.fetchRange(0);
     CHECK(first != nullptr);

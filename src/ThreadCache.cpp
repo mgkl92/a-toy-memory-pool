@@ -1,6 +1,6 @@
-#include "../include/ThreadCache.hpp"
-#include "../include/CentralCache.hpp"
-#include "../include/SizeClassTable.hpp"
+#include "ThreadCache.hpp"
+#include "CentralCache.hpp"
+#include "SizeClassTable.hpp"
 #include <cstddef>
 
 namespace mgkl {
@@ -11,7 +11,7 @@ namespace mgkl {
 
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
-            return CentralCache::getInstance().allocateLarge(size);
+            return central_.allocateLarge(size);
         }
 
         if (void * p = freeList_[sizeClass]) {
@@ -46,7 +46,7 @@ namespace mgkl {
                 ++count;
             }
 
-            CentralCache::getInstance().returnRange(head, tail, count, sizeClass);
+            central_.returnRange(head, tail, count, sizeClass);
 
             freeList_[sizeClass] = nullptr;
             freeListSize_[sizeClass] = 0;
@@ -56,7 +56,7 @@ namespace mgkl {
     void ThreadCache::deallocate(void * p, size_t size) {
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
-            CentralCache::getInstance().deallocateLarge(p);
+            central_.deallocateLarge(p);
             return;
         }
 
@@ -74,7 +74,7 @@ namespace mgkl {
     }
 
     void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {
-        void * start = CentralCache::getInstance().fetchRange(sizeClass);
+        void * start = central_.fetchRange(sizeClass);
         if (!start) {
             return nullptr;
         }
@@ -136,6 +136,6 @@ namespace mgkl {
             ++count;
         }
 
-        CentralCache::getInstance().returnRange(nextNode, tail, count, sizeClass);
+        central_.returnRange(nextNode, tail, count, sizeClass);
     }
 } // namespace mgkl

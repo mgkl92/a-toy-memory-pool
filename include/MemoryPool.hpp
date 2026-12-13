@@ -1,0 +1,23 @@
+#pragma once
+
+#include <cstddef>
+
+namespace mgkl {
+    // Process memory pool.
+    //
+    // Allocate returns at least `size` usable bytes aligned to 8 (and page
+    // alignment for large sizes), or nullptr when the pool cannot be served.
+    // Size 0 yields a minimal object. Deallocate accepts any pointer from
+    // Allocate with no size argument; a pointer may be freed at most once and
+    // only from the pool that allocated it. Passing a foreign pointer aborts;
+    // double frees are asserted in debug builds. Deallocate may run on any
+    // thread. ReleaseFreeMemory returns cached free pages to the OS.
+    class MemoryPool {
+    public:
+        static void * Allocate(size_t size);
+
+        static void Deallocate(void * p);
+
+        static void ReleaseFreeMemory();
+    };
+} // namespace mgkl

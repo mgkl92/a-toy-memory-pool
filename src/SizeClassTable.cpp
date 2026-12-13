@@ -1,4 +1,4 @@
-#include "../include/SizeClassTable.hpp"
+#include "SizeClassTable.hpp"
 
 namespace mgkl {
     SizeClassTable::SizeClassTable() {

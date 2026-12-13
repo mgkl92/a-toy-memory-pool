@@ -27,7 +27,8 @@ TEST(metadata_slab_reuses_released_records) {
 TEST(page_cache_span_records_survive_release_cycles) {
     using namespace mgkl;
 
-    PageCache & cache = PageCache::getInstance();
+    PageMap map;
+    PageCache cache(map);
 
     for (int round = 0; round < 3; ++round) {
         Span * span = cache.allocateSpan(4);
@@ -43,7 +44,8 @@ TEST(page_cache_span_records_survive_release_cycles) {
 TEST(page_cache_release_drops_cached_free_pages) {
     using namespace mgkl;
 
-    PageCache & cache = PageCache::getInstance();
+    PageMap map;
+    PageCache cache(map);
 
     Span * span = cache.allocateSpan(8);
     CHECK(span != nullptr);
@@ -58,7 +60,8 @@ TEST(page_cache_release_drops_cached_free_pages) {
 TEST(page_cache_split_registers_remainder) {
     using namespace mgkl;
 
-    PageCache & cache = PageCache::getInstance();
+    PageMap map;
+    PageCache cache(map);
 
     Span * whole = cache.allocateSpan(8);
     CHECK(whole != nullptr);

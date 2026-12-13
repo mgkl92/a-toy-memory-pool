@@ -10,10 +10,7 @@
 namespace mgkl {
     class PageCache {
     public:
-        static PageCache & getInstance() {
-            static PageCache instance;
-            return instance;
-        }
+        explicit PageCache(PageMap & map) : pageMap_(map) {}
 
         Span * allocateSpan(size_t npages);
 
@@ -28,8 +25,6 @@ namespace mgkl {
         }
 
     private:
-        PageCache() = default;
-
         void * systemAlloc(size_t npages);
 
         void linkFreeLocked(Span * span);
@@ -43,7 +38,7 @@ namespace mgkl {
     private:
         std::map<size_t, Span *> freeSpans_;
 
-        PageMap pageMap_;
+        PageMap & pageMap_;
 
         MetadataSlab spans_ { sizeof(Span) };
 

@@ -4,11 +4,13 @@
 #include "SizeClassTable.hpp"
 
 namespace mgkl {
+    class CentralCache;
+
     class ThreadCache {
     public:
-        static ThreadCache * getInstance() {
-            static thread_local ThreadCache instance;
-            return &instance;
+        explicit ThreadCache(CentralCache & central) : central_(central) {
+            freeList_.fill(nullptr);
+            freeListSize_.fill(0);
         }
 
         void * allocate(size_t size);
@@ -20,11 +22,6 @@ namespace mgkl {
     private:
         static const size_t kNumClasses = SizeClassTable::kMaxClasses;
 
-        ThreadCache() {
-            freeList_.fill(nullptr);
-            freeListSize_.fill(0);
-        }
-
         void * fetchFromCentralCache(size_t sizeClass);
 
         void returnToCentralCache(void * start, size_t sizeClass);
@@ -35,5 +32,7 @@ namespace mgkl {
         std::array<void *, kNumClasses> freeList_;
 
         std::array<size_t, kNumClasses> freeListSize_;
+
+        CentralCache & central_;
     };
 } // namespace mgkl

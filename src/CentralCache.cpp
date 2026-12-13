@@ -1,15 +1,15 @@
-#include "../include/CentralCache.hpp"
-#include "../include/PageCache.hpp"
-#include "../include/PageMap.hpp"
-#include "../include/SizeClassTable.hpp"
-#include "../include/Span.hpp"
+#include "CentralCache.hpp"
+#include "PageCache.hpp"
+#include "PageMap.hpp"
+#include "SizeClassTable.hpp"
+#include "Span.hpp"
 
 #include <cassert>
 #include <cstddef>
 #include <thread>
 
 namespace mgkl {
-    CentralCache::CentralCache() : pageMap_(&PageCache::getInstance().pageMap()) {
+    CentralCache::CentralCache(PageCache & pages) : pages_(pages), pageMap_(pages.pageMap()) {
         for (size_t i = 0; i < kNumClasses; ++i) {
             locks_[i].clear();
         }
@@ -20,7 +20,7 @@ namespace mgkl {
         const SizeClassTable & table = sizeClasses();
         const size_t size = table.sizeOf(sizeClass);
 
-        Span * span = PageCache::getInstance().allocateSpan(table.pages[sizeClass]);
+        Span * span = pages_.allocateSpan(table.pages[sizeClass]);
         if (span == nullptr) {
             return nullptr;
         }
@@ -124,7 +124,7 @@ namespace mgkl {
     void * CentralCache::allocateLarge(size_t size) {
         const size_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
 
-        Span * span = PageCache::getInstance().allocateSpan(pages);
+        Span * span = pages_.allocateSpan(pages);
         if (span == nullptr) {
             return nullptr;
         }
@@ -139,13 +139,13 @@ namespace mgkl {
     }
 
     void CentralCache::deallocateLarge(void * p) {
-        Span * span = pageMap_->get(p);
+        Span * span = pageMap_.get(p);
 
         if (span != nullptr) {
             assert(span->sizeClass == SizeClassTable::kLargeClass);
             assert(span->freeCount == 0);
             span->freeCount = 1;
-            PageCache::getInstance().deallocateSpan(span);
+            pages_.deallocateSpan(span);
         }
     }
 
@@ -162,7 +162,7 @@ namespace mgkl {
 
         for (size_t i = 0; i < count; ++i) {
             void * next = i + 1 < count ? *reinterpret_cast<void **>(node) : nullptr;
-            Span * span = pageMap_->get(node);
+            Span * span = pageMap_.get(node);
 
             if (span != nullptr) {
                 assert(span->sizeClass == sizeClass);
@@ -179,7 +179,7 @@ namespace mgkl {
 
                 if (span->freeCount == span->slots) {
                     unlinkSpanLocked(sizeClass, span);
-                    PageCache::getInstance().deallocateSpan(span);
+                    pages_.deallocateSpan(span);
                 }
             }
 

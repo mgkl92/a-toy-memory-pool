@@ -1,4 +1,4 @@
-#include "../include/PageMap.hpp"
+#include "PageMap.hpp"
 
 namespace mgkl {
     void PageMap::setRange(Span * span) {
