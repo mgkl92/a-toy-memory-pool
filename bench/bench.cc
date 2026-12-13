@@ -29,40 +29,40 @@ namespace {
     struct Backend {
         const char * name;
         AllocFn alloc;
-        FreeFn freeFn;
+        FreeFn free_fn;
     };
 
-    void * sysAlloc(size_t s) {
+    void * SysAlloc(size_t s) {
         return std::malloc(s);
     }
-    void sysFree(void * p) {
+    void SysFree(void * p) {
         std::free(p);
     }
 
-    void * poolAlloc(size_t s) {
+    void * PoolAlloc(size_t s) {
         return mgkl::MemoryPool::Allocate(s);
     }
-    void poolFree(void * p) {
+    void PoolFree(void * p) {
         mgkl::MemoryPool::Deallocate(p);
     }
 
 #if MEMPOOL_WITH_JEMALLOC
-    void * jeAlloc(size_t s) {
+    void * JeAlloc(size_t s) {
         return je_malloc(s);
     }
-    void jeFree(void * p) {
+    void JeFree(void * p) {
         je_free(p);
     }
 #endif
 
     Backend backends[] = {
-        {"system", sysAlloc, sysFree},
-        {"pool", poolAlloc, poolFree},
+        {"system", SysAlloc, SysFree},
+        {"pool", PoolAlloc, PoolFree},
 #if MEMPOOL_WITH_MIMALLOC
         {"mimalloc", mi_malloc, mi_free},
 #endif
 #if MEMPOOL_WITH_JEMALLOC
-        {"jemalloc", jeAlloc, jeFree},
+        {"jemalloc", JeAlloc, JeFree},
 #endif
     };
 
@@ -205,7 +205,7 @@ namespace {
     void RunWorker(const Backend & b, const char * workload, long ops,
                    unsigned seed, WorkerResult * out) {
         uint64_t rng = 0x243f6a8885a308d3ull ^ (seed * 0x9e3779b97f4a7c15ull);
-        const size_t setCap = LiveSetFor(workload);
+        const size_t set_cap = LiveSetFor(workload);
         const bool bounded = std::strcmp(workload, "churn") == 0 ||
                              std::strcmp(workload, "small-multi") == 0 ||
                              std::strcmp(workload, "s64-live") == 0 ||
@@ -216,7 +216,7 @@ namespace {
                              std::strcmp(workload, "particle") == 0;
         std::vector<void *> live;
         if (bounded) {
-            live.assign(setCap, nullptr);
+            live.assign(set_cap, nullptr);
         }
 
         const auto t0 = std::chrono::steady_clock::now();
@@ -229,20 +229,20 @@ namespace {
                 continue;
             }
             if (bounded) {
-                void *& slot = live[static_cast<size_t>(op) % setCap];
+                void *& slot = live[static_cast<size_t>(op) % set_cap];
                 if (slot != nullptr) {
-                    b.freeFn(slot);
+                    b.free_fn(slot);
                 }
                 slot = p;
             } else {
-                b.freeFn(p);
+                b.free_fn(p);
             }
         }
 
         if (bounded) {
             for (size_t i = 0; i < live.size(); ++i) {
                 if (live[i] != nullptr) {
-                    b.freeFn(live[i]);
+                    b.free_fn(live[i]);
                 }
             }
         }
@@ -311,7 +311,7 @@ int main(int argc, char ** argv) {
     for (size_t k = 0; k < workers.size(); ++k) {
         workers[k].join();
     }
-    const double wallMs = std::chrono::duration<double, std::milli>(
+    const double wall_ms = std::chrono::duration<double, std::milli>(
                               std::chrono::steady_clock::now() - t0).count();
 
     unsigned nulls = 0;
@@ -319,10 +319,10 @@ int main(int argc, char ** argv) {
         nulls += results[k].nulls;
     }
 
-    const double totalOps = static_cast<double>(threads) * static_cast<double>(ops);
-    const double mops = totalOps / (wallMs * 1000.0);  // ops in ms -> Mops/s
+    const double total_ops = static_cast<double>(threads) * static_cast<double>(ops);
+    const double mops = total_ops / (wall_ms * 1000.0);  // ops in ms -> Mops/s
 
     std::printf("%s,%s,%u,%ld,%.1f,%.2f,%ld,%u\n", backend->name, workload,
-                threads, ops, wallMs, mops, ReadVmHwmKiB(), nulls);
+                threads, ops, wall_ms, mops, ReadVmHwmKiB(), nulls);
     return nulls == 0 ? 0 : 1;
 }

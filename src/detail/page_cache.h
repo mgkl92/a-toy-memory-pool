@@ -25,7 +25,7 @@ namespace mgkl {
     // little for size-stable workloads.
     class PageCache {
     public:
-        PageCache(PageMap & map, PoolStats & stats) : pageMap_(map), stats_(stats) {
+        PageCache(PageMap & map, PoolStats & stats) : page_map_(map), stats_(stats) {
             for (size_t b = 0; b < kBucketCount; ++b) {
                 buckets_[b].bytes = 0;
             }
@@ -35,14 +35,14 @@ namespace mgkl {
 
         void DeallocateSpan(Span * span);
 
-        void releaseFreeSpans(size_t keepBytes);
+        void ReleaseFreeSpans(size_t keep_bytes);
 
         size_t free_bytes() const {
-            return totalBytes_.load(std::memory_order_relaxed);
+            return free_bytes_.load(std::memory_order_relaxed);
         }
 
         PageMap & page_map() {
-            return pageMap_;
+            return page_map_;
         }
 
         size_t metadata_blocks() const {
@@ -54,7 +54,7 @@ namespace mgkl {
     private:
         struct Bucket {
             std::mutex mutex;
-            std::map<size_t, Span *> freeSpans;  // pages -> chain head
+            std::map<size_t, Span *> free_spans;  // pages -> chain head
             size_t bytes;                        // guarded by this mutex
         };
 
@@ -62,17 +62,17 @@ namespace mgkl {
 
         void * SystemAlloc(size_t npages);
 
-        void linkFree(Bucket & bucket, Span * span);
+        void LinkFree(Bucket & bucket, Span * span);
 
-        void unlinkFree(Bucket & bucket, Span * span);
+        void UnlinkFree(Bucket & bucket, Span * span);
 
-        void TrimTo(size_t keepBytes);
+        void TrimTo(size_t keep_bytes);
 
         Bucket buckets_[kBucketCount];
 
-        std::atomic<size_t> totalBytes_ { 0 };
+        std::atomic<size_t> free_bytes_ { 0 };
 
-        PageMap & pageMap_;
+        PageMap & page_map_;
 
         PoolStats & stats_;
 

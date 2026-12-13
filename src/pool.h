@@ -35,32 +35,32 @@ namespace mgkl {
                 return;
             }
 
-            Span * span = pageMap_.GetSpan(p);
+            Span * span = page_map_.GetSpan(p);
             if (span == nullptr) {
-                abortForeign(p);
+                AbortForeign(p);
             }
 
             ThreadCache & cache = ThisThreadCache();
-            if (span->sizeClass == SizeClassTable::kLargeClass) {
+            if (span->size_class == SizeClassTable::kLargeClass) {
                 cache.DeallocateLarge(p);
                 return;
             }
 
-            cache.DeallocateSpan(p, span->sizeClass);
+            cache.DeallocateSpan(p, span->size_class);
         }
 
-        void ReleaseFreeSpans(size_t keepBytes) {
-            pages_.releaseFreeSpans(keepBytes);
+        void ReleaseFreeSpans(size_t keep_bytes) {
+            pages_.ReleaseFreeSpans(keep_bytes);
         }
 
-        // Copy of every counter at one instant. freeBytes/metadataBlocks are
+        // Copy of every counter at one instant. free_bytes/metadata_blocks are
         // read live here, so the snapshot is best-effort consistent, not a
         // transaction.
         void SnapshotStats(StatsSnapshot & out);
 
         // Internal access (tests, future stats/config).
         PageMap & map() {
-            return pageMap_;
+            return page_map_;
         }
         PageCache & pages() {
             return pages_;
@@ -75,9 +75,9 @@ namespace mgkl {
     private:
         ThreadCache & ThisThreadCache();
 
-        static void abortForeign(void * p);
+        static void AbortForeign(void * p);
 
-        PageMap pageMap_;
+        PageMap page_map_;
 
         PoolStats stats_;
 

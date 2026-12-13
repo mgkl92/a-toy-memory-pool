@@ -56,7 +56,7 @@ namespace mgkl {
         };
 
         // Walks the two interior levels; caller holds mutex_.
-        Leaf * leafFor(uintptr_t page);
+        Leaf * LeafFor(uintptr_t page);
 
         mutable std::mutex mutex_;
         MetadataSlab nodes_;

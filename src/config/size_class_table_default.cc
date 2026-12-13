@@ -33,15 +33,15 @@ namespace mgkl {
             for (size_t c = 0; c < l.count; ++c) {
                 const size_t sz = l.sizes[c];
 
-                size_t spanPages = (sz + PAGE_SIZE - 1) / PAGE_SIZE;
-                if (sz <= 8 * PAGE_SIZE && spanPages < 8) {
-                    spanPages = 8;
+                size_t span_pages = (sz + PAGE_SIZE - 1) / PAGE_SIZE;
+                if (sz <= 8 * PAGE_SIZE && span_pages < 8) {
+                    span_pages = 8;
                 }
-                l.pages[c] = static_cast<uint16_t>(spanPages);
+                l.pages[c] = static_cast<uint16_t>(span_pages);
 
-                const size_t slots = (spanPages * PAGE_SIZE) / sz;
-                const size_t batchCount = TransferCount(sz) < slots ? TransferCount(sz) : slots;
-                l.batch[c] = static_cast<uint8_t>(batchCount);
+                const size_t slots = (span_pages * PAGE_SIZE) / sz;
+                const size_t batch_count = TransferCount(sz) < slots ? TransferCount(sz) : slots;
+                l.batch[c] = static_cast<uint8_t>(batch_count);
                 l.ceiling[c] = static_cast<uint16_t>(CacheCeiling(sz));
             }
 

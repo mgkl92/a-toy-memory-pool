@@ -10,14 +10,14 @@ struct Span {
     void * base;
     size_t pages;
 
-    size_t slotSize;
+    size_t slot_size;
     size_t slots;
-    size_t freeCount;
-    void * freeList;
+    size_t free_count;
+    void * free_list;
 
-    size_t sizeClass;
+    size_t size_class;
 
-    bool isFree;
+    bool is_free;
     Span * next;
     Span * prev;
 

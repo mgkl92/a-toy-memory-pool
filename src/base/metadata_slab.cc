@@ -3,20 +3,20 @@
 #include <sys/mman.h>
 
 namespace mgkl {
-    MetadataSlab::MetadataSlab(size_t recordSize) {
+    MetadataSlab::MetadataSlab(size_t record_size) {
         const size_t alignment = alignof(std::max_align_t);
 
-        recordSize_ = (recordSize + alignment - 1) & ~(alignment - 1);
-        if (recordSize_ < sizeof(FreeNode)) {
-            recordSize_ = sizeof(FreeNode);
+        record_size_ = (record_size + alignment - 1) & ~(alignment - 1);
+        if (record_size_ < sizeof(FreeNode)) {
+            record_size_ = sizeof(FreeNode);
         }
 
-        blockSize_ = ((kBlockSize + recordSize_ - 1) / recordSize_) * recordSize_;
+        block_size_ = ((kBlockSize + record_size_ - 1) / record_size_) * record_size_;
 
         current_ = nullptr;
         remaining_ = 0;
         free_ = nullptr;
-        blockCount_ = 0;
+        block_count_ = 0;
     }
 
     void * MetadataSlab::Acquire() {
@@ -28,27 +28,27 @@ namespace mgkl {
             return node;
         }
 
-        if (remaining_ < recordSize_) {
-            void * block = mmap(nullptr, blockSize_, PROT_READ | PROT_WRITE,
+        if (remaining_ < record_size_) {
+            void * block = mmap(nullptr, block_size_, PROT_READ | PROT_WRITE,
                                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
             if (block == MAP_FAILED) {
                 return nullptr;
             }
 
             current_ = static_cast<char *>(block);
-            remaining_ = blockSize_;
-            ++blockCount_;
+            remaining_ = block_size_;
+            ++block_count_;
         }
 
         void * record = current_;
-        current_ += recordSize_;
-        remaining_ -= recordSize_;
+        current_ += record_size_;
+        remaining_ -= record_size_;
         return record;
     }
 
     size_t MetadataSlab::block_count() const {
         std::lock_guard<std::mutex> lock(mutex_);
-        return blockCount_;
+        return block_count_;
     }
 
     void MetadataSlab::Release(void * record) {

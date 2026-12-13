@@ -23,11 +23,11 @@ bool g_fail_refill = false;
 size_t g_return_count = 0;
 size_t g_return_actual = 0;
 
-void * blockAt(size_t index) {
+void * BlockAt(size_t index) {
     return g_storage + index * 64;
 }
 
-size_t chainLength(void * head, size_t cap) {
+size_t ChainLength(void * head, size_t cap) {
     size_t count = 0;
 
     for (void * cur = head; cur != nullptr && count < cap;
@@ -47,34 +47,34 @@ static PoolStats g_stats;
 static PageCache g_pages(g_map, g_stats);
 
 CentralCache::CentralCache(PageCache & pages, PoolStats & stats)
-    : pages_(pages), pageMap_(pages.page_map()), stats_(stats) {
+    : pages_(pages), page_map_(pages.page_map()), stats_(stats) {
     for (size_t i = 0; i < kNumClasses; ++i) {
         locks_[i].clear();
     }
     spans_.fill(nullptr);
 }
 
-void * CentralCache::FetchRange(size_t, size_t * countOut) {
+void * CentralCache::FetchRange(size_t, size_t * count_out) {
     if (g_fail_refill) {
-        *countOut = 0;
+        *count_out = 0;
         return nullptr;
     }
 
     const size_t batch = g_refill_batch;
 
     if (batch == 0 || g_next_block + batch > kFakeBlocks) {
-        *countOut = 0;
+        *count_out = 0;
         return nullptr;
     }
 
     for (size_t i = 0; i < batch; ++i) {
-        void * next = i + 1 < batch ? blockAt(g_next_block + i + 1) : nullptr;
-        *reinterpret_cast<void **>(blockAt(g_next_block + i)) = next;
+        void * next = i + 1 < batch ? BlockAt(g_next_block + i + 1) : nullptr;
+        *reinterpret_cast<void **>(BlockAt(g_next_block + i)) = next;
     }
 
-    void * head = blockAt(g_next_block);
+    void * head = BlockAt(g_next_block);
     g_next_block += batch;
-    *countOut = batch;
+    *count_out = batch;
     return head;
 }
 
@@ -90,12 +90,12 @@ void CentralCache::ReturnRange(void * head, void * tail, size_t count, size_t) {
     *reinterpret_cast<void **>(tail) = nullptr;
 }
 
-void * CentralCache::allocateLarge(size_t) {
+void * CentralCache::AllocateLarge(size_t) {
     if (g_fail_refill || g_next_block + 1 > kFakeBlocks) {
         return nullptr;
     }
 
-    void * block = blockAt(g_next_block);
+    void * block = BlockAt(g_next_block);
     *reinterpret_cast<void **>(block) = nullptr;
     ++g_next_block;
     return block;
@@ -114,7 +114,7 @@ TEST(ThreadCache, thread_cache_failed_refill_keeps_the_count_at_zero) {
     ThreadCache cache(central, g_stats);
 
     void * first = cache.allocate(8);
-    EXPECT_TRUE(first == blockAt(0));
+    EXPECT_TRUE(first == BlockAt(0));
 
     g_fail_refill = true;
     void * second = cache.allocate(8);
@@ -157,8 +157,8 @@ TEST(ThreadCache, thread_cache_flushes_cached_objects_on_thread_exit) {
 TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
     using namespace mgkl;
 
-    const size_t sizeClass = SizeClasses().ClassOf(2048);
-    const size_t n = SizeClasses().ceiling[sizeClass] + 1;
+    const size_t size_class = SizeClasses().ClassOf(2048);
+    const size_t n = SizeClasses().ceiling[size_class] + 1;
     const size_t keep = (n / 4 > 1 ? n / 4 : 1);
     const size_t returned = n - keep;
 
@@ -179,8 +179,8 @@ TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
         cache.Deallocate(blocks[i], 2048);
     }
 
-    EXPECT_EQ(static_cast<long long>(cache.cls_[sizeClass].size), static_cast<long long>(keep));
-    EXPECT_EQ(static_cast<long long>(chainLength(cache.cls_[sizeClass].head, 100)),
+    EXPECT_EQ(static_cast<long long>(cache.cls_[size_class].size), static_cast<long long>(keep));
+    EXPECT_EQ(static_cast<long long>(ChainLength(cache.cls_[size_class].head, 100)),
              static_cast<long long>(keep));
     EXPECT_EQ(static_cast<long long>(g_return_count), static_cast<long long>(returned));
     EXPECT_EQ(static_cast<long long>(g_return_actual), static_cast<long long>(returned));
@@ -191,8 +191,8 @@ TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
 TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
     using namespace mgkl;
 
-    const size_t sizeClass = SizeClasses().ClassOf(MAX_BYTES);
-    const size_t n = SizeClasses().ceiling[sizeClass] + 1;
+    const size_t size_class = SizeClasses().ClassOf(MAX_BYTES);
+    const size_t n = SizeClasses().ceiling[size_class] + 1;
 
     CentralCache central(g_pages, g_stats);
     ThreadCache cache(central, g_stats);
@@ -213,8 +213,8 @@ TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
 
     EXPECT_EQ(static_cast<long long>(g_return_count), 2);
     EXPECT_EQ(static_cast<long long>(g_return_actual), 2);
-    EXPECT_EQ(static_cast<long long>(cache.cls_[sizeClass].size), 2);
-    EXPECT_EQ(static_cast<long long>(chainLength(cache.cls_[sizeClass].head, 100)), 2);
+    EXPECT_EQ(static_cast<long long>(cache.cls_[size_class].size), 2);
+    EXPECT_EQ(static_cast<long long>(ChainLength(cache.cls_[size_class].head, 100)), 2);
 
     g_refill_batch = 1;
 }

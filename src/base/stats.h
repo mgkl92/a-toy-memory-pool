@@ -26,19 +26,19 @@ namespace mgkl {
         uint64_t returned[SizeClassTable::kMaxClasses];
         uint64_t cached[SizeClassTable::kMaxClasses];
         uint64_t flushes[SizeClassTable::kMaxClasses];
-        uint64_t requestedBytes[SizeClassTable::kMaxClasses];
-        uint64_t cachedPeak[SizeClassTable::kMaxClasses];
+        uint64_t requested_bytes[SizeClassTable::kMaxClasses];
+        uint64_t cached_peak[SizeClassTable::kMaxClasses];
 
-        uint64_t largeAllocs;
-        uint64_t largeRequestedBytes;
-        uint64_t largeFrees;
-        uint64_t spansAcquired;
-        uint64_t spansReleased;
+        uint64_t large_allocs;
+        uint64_t large_requested_bytes;
+        uint64_t large_frees;
+        uint64_t spans_acquired;
+        uint64_t spans_released;
         uint64_t mmaps;
         uint64_t unmmaps;
-        uint64_t unmappedBytes;
-        uint64_t freeBytes;
-        uint64_t metadataBlocks;
+        uint64_t unmapped_bytes;
+        uint64_t free_bytes;
+        uint64_t metadata_blocks;
     };
 
     // Per-thread traffic counters. Only the owning thread writes them, so
@@ -60,8 +60,8 @@ namespace mgkl {
             std::atomic<uint64_t> returned;
             std::atomic<uint64_t> cached;
             std::atomic<uint64_t> flushes;
-            std::atomic<uint64_t> requestedBytes;
-            std::atomic<uint64_t> cachedPeak;
+            std::atomic<uint64_t> requested_bytes;
+            std::atomic<uint64_t> cached_peak;
         };
 
         void Init() {
@@ -75,8 +75,8 @@ namespace mgkl {
                 c.returned.store(0, std::memory_order_relaxed);
                 c.cached.store(0, std::memory_order_relaxed);
                 c.flushes.store(0, std::memory_order_relaxed);
-                c.requestedBytes.store(0, std::memory_order_relaxed);
-                c.cachedPeak.store(0, std::memory_order_relaxed);
+                c.requested_bytes.store(0, std::memory_order_relaxed);
+                c.cached_peak.store(0, std::memory_order_relaxed);
             }
         }
 
@@ -84,7 +84,7 @@ namespace mgkl {
 #if MGKL_MEMPOOL_STATS
             PerClass & c = classes_[i];
             c.allocs.fetch_add(1, std::memory_order_relaxed);
-            c.requestedBytes.fetch_add(requested, std::memory_order_relaxed);
+            c.requested_bytes.fetch_add(requested, std::memory_order_relaxed);
 #else
             (void)i;
             (void)requested;
@@ -104,8 +104,8 @@ namespace mgkl {
             }
             PerClass & c = classes_[i];
             const uint64_t now = c.cached.fetch_add(n, std::memory_order_relaxed) + n;
-            if (now > c.cachedPeak.load(std::memory_order_relaxed)) {
-                c.cachedPeak.store(now, std::memory_order_relaxed);
+            if (now > c.cached_peak.load(std::memory_order_relaxed)) {
+                c.cached_peak.store(now, std::memory_order_relaxed);
             }
 #else
             (void)i;
@@ -165,12 +165,12 @@ namespace mgkl {
                 out.returned[i] += c.returned.load(std::memory_order_relaxed);
                 out.cached[i] += c.cached.load(std::memory_order_relaxed);
                 out.flushes[i] += c.flushes.load(std::memory_order_relaxed);
-                out.requestedBytes[i] += c.requestedBytes.load(std::memory_order_relaxed);
+                out.requested_bytes[i] += c.requested_bytes.load(std::memory_order_relaxed);
 
                 // Peak across threads is a max, not a sum.
-                const uint64_t peak = c.cachedPeak.load(std::memory_order_relaxed);
-                if (peak > out.cachedPeak[i]) {
-                    out.cachedPeak[i] = peak;
+                const uint64_t peak = c.cached_peak.load(std::memory_order_relaxed);
+                if (peak > out.cached_peak[i]) {
+                    out.cached_peak[i] = peak;
                 }
             }
 #else
@@ -188,14 +188,14 @@ namespace mgkl {
     class PoolStats {
     public:
         PoolStats() : retired_(), threads_(sizeof(ThreadStats)) {
-            largeAllocs_.store(0, std::memory_order_relaxed);
-            largeRequestedBytes_.store(0, std::memory_order_relaxed);
-            largeFrees_.store(0, std::memory_order_relaxed);
-            spansAcquired_.store(0, std::memory_order_relaxed);
-            spansReleased_.store(0, std::memory_order_relaxed);
+            large_allocs_.store(0, std::memory_order_relaxed);
+            large_requested_bytes_.store(0, std::memory_order_relaxed);
+            large_frees_.store(0, std::memory_order_relaxed);
+            spans_acquired_.store(0, std::memory_order_relaxed);
+            spans_released_.store(0, std::memory_order_relaxed);
             mmaps_.store(0, std::memory_order_relaxed);
             unmmaps_.store(0, std::memory_order_relaxed);
-            unmappedBytes_.store(0, std::memory_order_relaxed);
+            unmapped_bytes_.store(0, std::memory_order_relaxed);
         }
 
         // Never fails: with no slab memory left the thread shares the
@@ -237,25 +237,25 @@ namespace mgkl {
         // Pool-level events were never per-thread traffic; keep them shared.
         void OnLargeAlloc(size_t requested) {
 #if MGKL_MEMPOOL_STATS
-            Bump(largeAllocs_);
-            Add(largeRequestedBytes_, requested);
+            Bump(large_allocs_);
+            Add(large_requested_bytes_, requested);
 #else
             (void)requested;
 #endif
         }
         void OnLargeFree() {
 #if MGKL_MEMPOOL_STATS
-            Bump(largeFrees_);
+            Bump(large_frees_);
 #endif
         }
         void OnSpanAcquired() {
 #if MGKL_MEMPOOL_STATS
-            Bump(spansAcquired_);
+            Bump(spans_acquired_);
 #endif
         }
         void OnSpanReleased() {
 #if MGKL_MEMPOOL_STATS
-            Bump(spansReleased_);
+            Bump(spans_released_);
 #endif
         }
         void OnMmap() {
@@ -266,7 +266,7 @@ namespace mgkl {
         void OnMunmap(size_t bytes) {
 #if MGKL_MEMPOOL_STATS
             Bump(unmmaps_);
-            Add(unmappedBytes_, bytes);
+            Add(unmapped_bytes_, bytes);
 #else
             (void)bytes;
 #endif
@@ -285,14 +285,14 @@ namespace mgkl {
                 live_[i]->Accumulate(out);
             }
 
-            out.largeAllocs = largeAllocs_.load(std::memory_order_relaxed);
-            out.largeRequestedBytes = largeRequestedBytes_.load(std::memory_order_relaxed);
-            out.largeFrees = largeFrees_.load(std::memory_order_relaxed);
-            out.spansAcquired = spansAcquired_.load(std::memory_order_relaxed);
-            out.spansReleased = spansReleased_.load(std::memory_order_relaxed);
+            out.large_allocs = large_allocs_.load(std::memory_order_relaxed);
+            out.large_requested_bytes = large_requested_bytes_.load(std::memory_order_relaxed);
+            out.large_frees = large_frees_.load(std::memory_order_relaxed);
+            out.spans_acquired = spans_acquired_.load(std::memory_order_relaxed);
+            out.spans_released = spans_released_.load(std::memory_order_relaxed);
             out.mmaps = mmaps_.load(std::memory_order_relaxed);
             out.unmmaps = unmmaps_.load(std::memory_order_relaxed);
-            out.unmappedBytes = unmappedBytes_.load(std::memory_order_relaxed);
+            out.unmapped_bytes = unmapped_bytes_.load(std::memory_order_relaxed);
         }
 
     private:
@@ -309,14 +309,14 @@ namespace mgkl {
         std::vector<ThreadStats *> live_;
         ThreadStats fallback_;   // shared only when slab allocation fails
 
-        std::atomic<uint64_t> largeAllocs_;
-        std::atomic<uint64_t> largeRequestedBytes_;
-        std::atomic<uint64_t> largeFrees_;
-        std::atomic<uint64_t> spansAcquired_;
-        std::atomic<uint64_t> spansReleased_;
+        std::atomic<uint64_t> large_allocs_;
+        std::atomic<uint64_t> large_requested_bytes_;
+        std::atomic<uint64_t> large_frees_;
+        std::atomic<uint64_t> spans_acquired_;
+        std::atomic<uint64_t> spans_released_;
         std::atomic<uint64_t> mmaps_;
         std::atomic<uint64_t> unmmaps_;
-        std::atomic<uint64_t> unmappedBytes_;
+        std::atomic<uint64_t> unmapped_bytes_;
     };
 } // namespace mgkl
 

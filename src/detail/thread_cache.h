@@ -34,53 +34,53 @@ namespace mgkl {
                 size = ALIGNMENT;
             }
 
-            const size_t sizeClass = SizeClasses().ClassOf(size);
-            if (sizeClass == SizeClassTable::kNoClass) {
-                void * big = central_.allocateLarge(size);
+            const size_t size_class = SizeClasses().ClassOf(size);
+            if (size_class == SizeClassTable::kNoClass) {
+                void * big = central_.AllocateLarge(size);
                 assert(big == nullptr ||
                        0 == (reinterpret_cast<uintptr_t>(big) & (ALIGNMENT - 1)));
                 QuarantineDrop(big);
                 return big;
             }
 
-            void * p = cls_[sizeClass].head;
+            void * p = cls_[size_class].head;
             if (p != nullptr) {
-                cls_[sizeClass].head = *reinterpret_cast<void **>(p);
-                --cls_[sizeClass].size;
+                cls_[size_class].head = *reinterpret_cast<void **>(p);
+                --cls_[size_class].size;
                 assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
                 QuarantineDrop(p);
-                local_->OnAlloc(sizeClass, size);
-                local_->OnUncached(sizeClass, 1);
+                local_->OnAlloc(size_class, size);
+                local_->OnUncached(size_class, 1);
                 return p;
             }
 
-            return AllocateSlow(sizeClass, size);
+            return AllocateSlow(size_class, size);
         }
 
         // Used by Pool, which already resolved pointer -> span -> class.
-        void DeallocateSpan(void * p, size_t sizeClass) {
+        void DeallocateSpan(void * p, size_t size_class) {
             if (QuarantineClaim(p)) {
                 AbortDoubleFree(p);
             }
 
-            *reinterpret_cast<void **>(p) = cls_[sizeClass].head;
-            cls_[sizeClass].head = p;
-            ++cls_[sizeClass].size;
-            local_->OnFree(sizeClass);
-            local_->OnCached(sizeClass, 1);
+            *reinterpret_cast<void **>(p) = cls_[size_class].head;
+            cls_[size_class].head = p;
+            ++cls_[size_class].size;
+            local_->OnFree(size_class);
+            local_->OnCached(size_class, 1);
 
-            if (ShouldReturnToCentralCache(sizeClass)) {
-                ReturnToCentralCache(cls_[sizeClass].head, sizeClass);
+            if (ShouldReturnToCentralCache(size_class)) {
+                ReturnToCentralCache(cls_[size_class].head, size_class);
             }
         }
 
         void Deallocate(void * p, size_t size) {
-            const size_t sizeClass = SizeClasses().ClassOf(size);
-            if (sizeClass == SizeClassTable::kNoClass) {
+            const size_t size_class = SizeClasses().ClassOf(size);
+            if (size_class == SizeClassTable::kNoClass) {
                 DeallocateLarge(p);
                 return;
             }
-            DeallocateSpan(p, sizeClass);
+            DeallocateSpan(p, size_class);
         }
 
         void DeallocateLarge(void * p) {
@@ -93,13 +93,13 @@ namespace mgkl {
     private:
         static const size_t kNumClasses = SizeClassTable::kMaxClasses;
 
-        void * AllocateSlow(size_t sizeClass, size_t size);
+        void * AllocateSlow(size_t size_class, size_t size);
 
-        void * FetchFromCentralCache(size_t sizeClass);
+        void * FetchFromCentralCache(size_t size_class);
 
-        void ReturnToCentralCache(void * start, size_t sizeClass);
+        void ReturnToCentralCache(void * start, size_t size_class);
 
-        bool ShouldReturnToCentralCache(size_t sizeClass);
+        bool ShouldReturnToCentralCache(size_t size_class);
 
         static void AbortDoubleFree(void * p);
 

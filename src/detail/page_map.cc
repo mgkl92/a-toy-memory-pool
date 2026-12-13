@@ -6,7 +6,7 @@ namespace mgkl {
     PageMap::PageMap() : nodes_(sizeof(Node)), leaves_(sizeof(Leaf)), root_() {
     }
 
-    PageMap::Leaf * PageMap::leafFor(uintptr_t page) {
+    PageMap::Leaf * PageMap::LeafFor(uintptr_t page) {
         const size_t l1 = page >> (2 * kBits);
         Node * node = root_[l1].load(std::memory_order_relaxed);
 
@@ -36,8 +36,8 @@ namespace mgkl {
         std::lock_guard<std::mutex> lock(mutex_);
 
         Leaf * leaf = nullptr;
-        size_t cachedL1 = kSlots;
-        size_t cachedL2 = kSlots;
+        size_t cached_l1 = kSlots;
+        size_t cached_l2 = kSlots;
         uintptr_t first = reinterpret_cast<uintptr_t>(span->base) / PAGE_SIZE;
 
         for (size_t i = 0; i < span->pages; ++i) {
@@ -45,10 +45,10 @@ namespace mgkl {
             const size_t l1 = page >> (2 * kBits);
             const size_t l2 = (page >> kBits) & (kSlots - 1);
 
-            if (l1 != cachedL1 || l2 != cachedL2) {
-                leaf = leafFor(page);
-                cachedL1 = l1;
-                cachedL2 = l2;
+            if (l1 != cached_l1 || l2 != cached_l2) {
+                leaf = LeafFor(page);
+                cached_l1 = l1;
+                cached_l2 = l2;
             }
 
             leaf->slots[page & (kSlots - 1)].store(span, std::memory_order_release);
@@ -59,8 +59,8 @@ namespace mgkl {
         std::lock_guard<std::mutex> lock(mutex_);
 
         Leaf * leaf = nullptr;
-        size_t cachedL1 = kSlots;
-        size_t cachedL2 = kSlots;
+        size_t cached_l1 = kSlots;
+        size_t cached_l2 = kSlots;
         uintptr_t first = reinterpret_cast<uintptr_t>(span->base) / PAGE_SIZE;
 
         for (size_t i = 0; i < span->pages; ++i) {
@@ -68,10 +68,10 @@ namespace mgkl {
             const size_t l1 = page >> (2 * kBits);
             const size_t l2 = (page >> kBits) & (kSlots - 1);
 
-            if (l1 != cachedL1 || l2 != cachedL2) {
-                leaf = leafFor(page);
-                cachedL1 = l1;
-                cachedL2 = l2;
+            if (l1 != cached_l1 || l2 != cached_l2) {
+                leaf = LeafFor(page);
+                cached_l1 = l1;
+                cached_l2 = l2;
             }
 
             leaf->slots[page & (kSlots - 1)].store(nullptr, std::memory_order_release);

@@ -24,8 +24,8 @@ namespace {
     struct Workload {
         const char * name;
         const char * blurb;
-        unsigned liveCap;
-        double freeProb;
+        unsigned live_cap;
+        double free_prob;
         size_t (*gen)(std::mt19937 &);
     };
 
@@ -165,13 +165,13 @@ namespace {
     void RunWorker(const Workload & wl, long ops, unsigned seed) {
         std::mt19937 rng(0x9e3779b9u ^ (seed * 2654435761u));
         std::uniform_int_distribution<int> coin(0, 999);
-        const int freeThresh = static_cast<int>(wl.freeProb * 1000.0);
+        const int free_thresh = static_cast<int>(wl.free_prob * 1000.0);
 
         std::vector<void *> live;
-        live.reserve(wl.liveCap + 1);
+        live.reserve(wl.live_cap + 1);
 
         for (long op = 0; op < ops; ++op) {
-            if (live.size() >= wl.liveCap) {
+            if (live.size() >= wl.live_cap) {
                 std::uniform_int_distribution<size_t> idx(0, live.size() - 1);
                 const size_t k = idx(rng);
                 mgkl::MemoryPool::Deallocate(live[k]);
@@ -180,7 +180,7 @@ namespace {
                 continue;
             }
 
-            if (!live.empty() && coin(rng) < freeThresh) {
+            if (!live.empty() && coin(rng) < free_thresh) {
                 std::uniform_int_distribution<size_t> idx(0, live.size() - 1);
                 const size_t k = idx(rng);
                 mgkl::MemoryPool::Deallocate(live[k]);
@@ -205,7 +205,7 @@ int main(int argc, char ** argv) {
     const char * which = argc > 1 ? argv[1] : "all";
     unsigned threads = argc > 2 ? static_cast<unsigned>(std::atoi(argv[2])) : 4;
     long ops = argc > 3 ? std::atol(argv[3]) : 50000;
-    const char * dumpPath = argc > 4 ? argv[4] : nullptr;
+    const char * dump_path = argc > 4 ? argv[4] : nullptr;
 
     if (threads == 0) {
         threads = 1;
@@ -232,12 +232,12 @@ int main(int argc, char ** argv) {
         std::printf("%-14s %u threads x %ld ops: %.1f ms\n", wl.name, threads, ops, ms);
     }
 
-    if (dumpPath != nullptr) {
-        if (!mgkl::MemoryPool::DumpStats(dumpPath)) {
+    if (dump_path != nullptr) {
+        if (!mgkl::MemoryPool::DumpStats(dump_path)) {
             std::printf("dump failed\n");
             return 1;
         }
-        std::printf("dump: %s\n", dumpPath);
+        std::printf("dump: %s\n", dump_path);
     }
     return 0;
 }

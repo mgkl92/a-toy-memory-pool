@@ -6,7 +6,7 @@
 
 namespace {
 
-size_t chainLength(void * head, size_t cap) {
+size_t ChainLength(void * head, size_t cap) {
     size_t count = 0;
 
     for (void * cur = head; cur != nullptr && count < cap;
@@ -23,19 +23,19 @@ TEST(CentralCache, central_cache_reuses_a_span_after_a_partial_return) {
     using namespace mgkl;
 
     const SizeClassTable & table = SizeClasses();
-    const size_t sizeClass = table.ClassOf(4088);
-    const size_t slots = table.Slots(sizeClass);
+    const size_t size_class = table.ClassOf(4088);
+    const size_t slots = table.Slots(size_class);
     const size_t half = slots / 2;
 
     Pool pool;
     CentralCache & central = pool.central();
 
     size_t fc1 = 0;
-    void * batch = central.FetchRange(sizeClass, &fc1);
+    void * batch = central.FetchRange(size_class, &fc1);
     EXPECT_TRUE(batch != nullptr);
     EXPECT_EQ(static_cast<long long>(slots), 8);
-    EXPECT_EQ(static_cast<long long>(chainLength(batch, 16)), static_cast<long long>(slots));
-    EXPECT_EQ(static_cast<long long>(fc1), static_cast<long long>(chainLength(batch, 16)));
+    EXPECT_EQ(static_cast<long long>(ChainLength(batch, 16)), static_cast<long long>(slots));
+    EXPECT_EQ(static_cast<long long>(fc1), static_cast<long long>(ChainLength(batch, 16)));
 
     void * returned[8];
     returned[0] = batch;
@@ -46,42 +46,42 @@ TEST(CentralCache, central_cache_reuses_a_span_after_a_partial_return) {
 
     *reinterpret_cast<void **>(returned[half - 1]) = nullptr;
 
-    central.ReturnRange(batch, returned[half - 1], half, sizeClass);
+    central.ReturnRange(batch, returned[half - 1], half, size_class);
 
     size_t fc2 = 0;
-    void * again = central.FetchRange(sizeClass, &fc2);
-    bool fromReturned = false;
+    void * again = central.FetchRange(size_class, &fc2);
+    bool from_returned = false;
 
     for (size_t i = 0; i < half; ++i) {
         if (again == returned[i]) {
-            fromReturned = true;
+            from_returned = true;
         }
     }
 
-    EXPECT_TRUE(fromReturned);
-    EXPECT_EQ(static_cast<long long>(chainLength(again, 16)), static_cast<long long>(half));
+    EXPECT_TRUE(from_returned);
+    EXPECT_EQ(static_cast<long long>(ChainLength(again, 16)), static_cast<long long>(half));
 }
 
 TEST(CentralCache, central_cache_returns_a_fully_free_large_span_to_the_page_cache) {
     using namespace mgkl;
 
     const SizeClassTable & table = SizeClasses();
-    const size_t sizeClass = table.ClassOf(33 * 1024);
+    const size_t size_class = table.ClassOf(33 * 1024);
 
     Pool pool;
-    PageCache & pageCache = pool.pages();
+    PageCache & page_cache = pool.pages();
     CentralCache & central = pool.central();
 
-    const size_t before = pageCache.free_bytes();
-    EXPECT_EQ(static_cast<long long>(table.Slots(sizeClass)), 1);
+    const size_t before = page_cache.free_bytes();
+    EXPECT_EQ(static_cast<long long>(table.Slots(size_class)), 1);
 
     size_t fc3 = 0;
-    void * a = central.FetchRange(sizeClass, &fc3);
+    void * a = central.FetchRange(size_class, &fc3);
     EXPECT_TRUE(a != nullptr);
 
-    central.ReturnRange(a, a, 1, sizeClass);
+    central.ReturnRange(a, a, 1, size_class);
 
-    EXPECT_TRUE(pageCache.free_bytes() >= before + table.pages[sizeClass] * PAGE_SIZE);
+    EXPECT_TRUE(page_cache.free_bytes() >= before + table.pages[size_class] * PAGE_SIZE);
 }
 
 TEST(CentralCache, central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
@@ -102,7 +102,7 @@ TEST(CentralCache, central_cache_returns_a_fully_free_small_span_to_the_page_cac
     void * batch = central.FetchRange(class_a, &fc4);
     EXPECT_TRUE(batch != nullptr);
 
-    const size_t count = chainLength(batch, 16);
+    const size_t count = ChainLength(batch, 16);
     EXPECT_EQ(static_cast<long long>(count), static_cast<long long>(table.Slots(class_a)));
 
     void * tail = batch;
@@ -175,15 +175,15 @@ TEST(CentralCache, thread_cache_large_objects_live_in_the_page_heap) {
     cache.Deallocate(p, bytes);
 
     // If large objects went through malloc (old behaviour) the pool would
-    // know nothing: freeBytes must grow by the whole span.
-    const size_t freedBytes = pages.free_bytes();
-    EXPECT_TRUE(freedBytes >= before + bytes);
+    // know nothing: free_bytes must grow by the whole span.
+    const size_t freed_bytes = pages.free_bytes();
+    EXPECT_TRUE(freed_bytes >= before + bytes);
 
     // And the next request of the same size must come from the pool cache:
     // same page-aligned base, and that span leaves the free list again.
     void * again = cache.allocate(bytes);
     EXPECT_TRUE(again == p);
-    EXPECT_TRUE(pages.free_bytes() <= freedBytes - bytes);
+    EXPECT_TRUE(pages.free_bytes() <= freed_bytes - bytes);
 
     cache.Deallocate(again, bytes);
 }
@@ -198,8 +198,8 @@ TEST(CentralCache, central_cache_large_objects_round_trip_exact_pages) {
     const size_t small = 700 * 1024;
     const size_t big = 2 * 1024 * 1024;
 
-    void * a = central.allocateLarge(small);
-    void * b = central.allocateLarge(big);
+    void * a = central.AllocateLarge(small);
+    void * b = central.AllocateLarge(big);
     EXPECT_TRUE(a != nullptr);
     EXPECT_TRUE(b != nullptr);
     EXPECT_TRUE(a != b);
@@ -208,11 +208,11 @@ TEST(CentralCache, central_cache_large_objects_round_trip_exact_pages) {
     central.DeallocateLarge(a);
     central.DeallocateLarge(b);
 
-    const size_t expectedPages =
+    const size_t expected_pages =
         ((small + PAGE_SIZE - 1) / PAGE_SIZE + (big + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
-    EXPECT_TRUE(pages.free_bytes() >= before + expectedPages);
+    EXPECT_TRUE(pages.free_bytes() >= before + expected_pages);
 
-    central.DeallocateLarge(central.allocateLarge(big));
+    central.DeallocateLarge(central.AllocateLarge(big));
 }
 
 TEST(CentralCache, central_cache_refill_returns_a_batch) {
@@ -224,14 +224,14 @@ TEST(CentralCache, central_cache_refill_returns_a_batch) {
     size_t fc7 = 0;
     void * first = central.FetchRange(0, &fc7);
     EXPECT_TRUE(first != nullptr);
-    EXPECT_EQ(static_cast<long long>(chainLength(first, 100)),
+    EXPECT_EQ(static_cast<long long>(ChainLength(first, 100)),
              static_cast<long long>(SizeClasses().batch[0]));
-    EXPECT_EQ(static_cast<long long>(fc7), static_cast<long long>(chainLength(first, 100)));
+    EXPECT_EQ(static_cast<long long>(fc7), static_cast<long long>(ChainLength(first, 100)));
 
     size_t fc8 = 0;
     void * second = central.FetchRange(0, &fc8);
     EXPECT_TRUE(second != nullptr);
     EXPECT_TRUE(second != first);
-    EXPECT_EQ(static_cast<long long>(chainLength(second, 100)),
+    EXPECT_EQ(static_cast<long long>(ChainLength(second, 100)),
              static_cast<long long>(SizeClasses().batch[0]));
 }

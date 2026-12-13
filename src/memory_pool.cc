@@ -31,20 +31,20 @@ namespace mgkl {
         ok = ok && std::fprintf(f, "mgkl-pool-stats 2\n") > 0;
         ok = ok && std::fprintf(f,
                                 "large allocs=%llu requested_bytes=%llu frees=%llu\n",
-                                (unsigned long long)s.largeAllocs,
-                                (unsigned long long)s.largeRequestedBytes,
-                                (unsigned long long)s.largeFrees) > 0;
+                                (unsigned long long)s.large_allocs,
+                                (unsigned long long)s.large_requested_bytes,
+                                (unsigned long long)s.large_frees) > 0;
         ok = ok && std::fprintf(f,
                                 "spans acquired=%llu released=%llu\n",
-                                (unsigned long long)s.spansAcquired,
-                                (unsigned long long)s.spansReleased) > 0;
+                                (unsigned long long)s.spans_acquired,
+                                (unsigned long long)s.spans_released) > 0;
         ok = ok && std::fprintf(f,
                                 "pages mmap=%llu munmap=%llu unmapped_bytes=%llu free_bytes=%llu metadata_blocks=%llu\n",
                                 (unsigned long long)s.mmaps,
                                 (unsigned long long)s.unmmaps,
-                                (unsigned long long)s.unmappedBytes,
-                                (unsigned long long)s.freeBytes,
-                                (unsigned long long)s.metadataBlocks) > 0;
+                                (unsigned long long)s.unmapped_bytes,
+                                (unsigned long long)s.free_bytes,
+                                (unsigned long long)s.metadata_blocks) > 0;
 
         const SizeClassTable & table = SizeClasses();
         // Format v2: every class of the active table is written, idle ones
@@ -66,8 +66,8 @@ namespace mgkl {
                                      (unsigned long long)s.returned[i],
                                      (unsigned long long)s.cached[i],
                                      (unsigned long long)s.flushes[i],
-                                     (unsigned long long)s.requestedBytes[i],
-                                     (unsigned long long)s.cachedPeak[i]) > 0;
+                                     (unsigned long long)s.requested_bytes[i],
+                                     (unsigned long long)s.cached_peak[i]) > 0;
         }
 
         ok = (std::fclose(f) == 0) && ok;

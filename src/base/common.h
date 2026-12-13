@@ -43,9 +43,9 @@ namespace mgkl {
             ceiling = batch;
         }
 
-        const size_t factorCap = batch * MAX_LENGTH_FACTOR;
-        if (ceiling > factorCap) {
-            ceiling = factorCap;
+        const size_t factor_cap = batch * MAX_LENGTH_FACTOR;
+        if (ceiling > factor_cap) {
+            ceiling = factor_cap;
         }
 
         if (ceiling < 1) {
@@ -57,7 +57,7 @@ namespace mgkl {
 
     struct BlockHeader {
         size_t size;
-        bool isUse;
+        bool is_use;
         BlockHeader * next;
     };
 

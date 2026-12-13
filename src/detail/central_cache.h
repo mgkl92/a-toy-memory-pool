@@ -16,20 +16,20 @@ namespace mgkl {
     public:
         CentralCache(PageCache & pages, PoolStats & stats);
 
-        void * FetchRange(size_t sizeClass, size_t * countOut);
-        void ReturnRange(void * head, void * tail, size_t count, size_t sizeClass);
+        void * FetchRange(size_t size_class, size_t * count_out);
+        void ReturnRange(void * head, void * tail, size_t count, size_t size_class);
 
-        void * allocateLarge(size_t size);
+        void * AllocateLarge(size_t size);
         void DeallocateLarge(void * p);
 
     private:
         static const size_t kNumClasses = SizeClassTable::kMaxClasses;
 
-        Span * CreateSpanLocked(size_t sizeClass);
+        Span * CreateSpanLocked(size_t size_class);
 
-        void LinkSpanLocked(size_t sizeClass, Span * span);
+        void LinkSpanLocked(size_t size_class, Span * span);
 
-        void UnlinkSpanLocked(size_t sizeClass, Span * span);
+        void UnlinkSpanLocked(size_t size_class, Span * span);
 
     private:
         std::array<std::atomic_flag, kNumClasses> locks_;
@@ -38,7 +38,7 @@ namespace mgkl {
 
         PageCache & pages_;
 
-        PageMap & pageMap_;
+        PageMap & page_map_;
 
         PoolStats & stats_;
     };

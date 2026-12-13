@@ -38,7 +38,7 @@ TEST(PageCache, page_cache_span_records_survive_release_cycles) {
             return;
         }
         cache.DeallocateSpan(span);
-        cache.releaseFreeSpans(0);
+        cache.ReleaseFreeSpans(0);
     }
 }
 
@@ -55,7 +55,7 @@ TEST(PageCache, page_cache_release_drops_cached_free_pages) {
     cache.DeallocateSpan(span);
     EXPECT_TRUE(cache.free_bytes() >= 8 * PAGE_SIZE);
 
-    cache.releaseFreeSpans(0);
+    cache.ReleaseFreeSpans(0);
     EXPECT_EQ(static_cast<long long>(cache.free_bytes()), 0);
 }
 
@@ -72,16 +72,16 @@ TEST(PageCache, page_cache_split_registers_remainder) {
         return;
     }
 
-    void * wholeBase = whole->base;
+    void * whole_base = whole->base;
     cache.DeallocateSpan(whole);
 
     Span * head = cache.AllocateSpan(3);
-    EXPECT_TRUE(head->base == wholeBase);
+    EXPECT_TRUE(head->base == whole_base);
 
     cache.DeallocateSpan(head);
 
     Span * merged = cache.AllocateSpan(8);
-    EXPECT_TRUE(merged->base == wholeBase);
+    EXPECT_TRUE(merged->base == whole_base);
 
     if (merged != nullptr) {
         cache.DeallocateSpan(merged);
