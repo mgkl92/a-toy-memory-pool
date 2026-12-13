@@ -196,13 +196,29 @@ production shape (MEMPOOL_STATS=0, quarantine kept), 1T / 4T small64:
 ## Layout
 
 ```text
-include/MemoryPool.hpp      public facade, the only public header
-src/                        library internals (not installed)
-tests/                      four suites, hand-rolled harness (tests/test_util.hpp)
-tools/PoolTune.cpp          standalone dump analyzer / table emitter
-tools/WorkloadDemo.cpp      synthetic workloads through the public API
-bench/                      cross-allocator harness + sweep script
+include/mgkl_mempool/memory_pool.h   the ONLY public contract
+src/
+    pool.h/.cc                       assembly: owns the four layers
+    memory_pool.cc                   facade implementation
+    detail/                          allocation chain, no stability promise
+        thread_cache.*               lock-free objects, quarantine
+        central_cache.*              per-class span carving
+        page_cache.*                 free-span buckets, trim
+        page_map.*                   radix page -> span index
+    base/                            shared stable primitives
+        common.h span.h stats.h metadata_slab.*
+    config/                          policy with a build-time seam
+        size_class_table.* size_class_ladder.h size_class_table_default.cc
+tests/   bench/   tools/             gtest suite, cross-allocator bench, tune CLI
 ```
+
+Directory boundaries encode visibility tiers (public / internal assembly /
+detail / stable modules), not architectural layers - the chain in detail/ is
+deliberately undivided because its parts share one contract. Naming follows
+the Google C++ style guide: snake_case .h/.cc files mirrored per class,
+PascalCase functions, snake_case variables with trailing underscores on class
+members, kConstants, `MGKL_MEMPOOL_*` macro prefix. 80/100-column formatting
+kept as-is per the guide's "existing code" exception.
 
 ## Known limits / non-goals
 
