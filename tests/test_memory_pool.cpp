@@ -419,3 +419,38 @@ TEST(stats_merge_across_threads) {
     CHECK_EQ(static_cast<long long>(s.cached[cls]), 32);
     CHECK_EQ(static_cast<long long>(s.flushes[cls]), static_cast<long long>(kThreads));
 }
+
+TEST(dump_stats_writes_parseable_file) {
+    using namespace mgkl;
+
+    void * p = MemoryPool::Allocate(64);
+    MemoryPool::Deallocate(p);
+
+    const char * path = "mempool-dump-test.txt";
+    CHECK(MemoryPool::DumpStats(path));
+
+    std::FILE * f = std::fopen(path, "r");
+    CHECK(f != nullptr);
+
+    char line[512];
+    CHECK(std::fgets(line, sizeof(line), f) != nullptr);
+    CHECK(std::strcmp(line, "mgkl-pool-stats 1\n") == 0);
+
+    bool sawClass = false;
+    bool sawLarge = false;
+    while (std::fgets(line, sizeof(line), f) != nullptr) {
+        if (std::strncmp(line, "class ", 6) == 0) {
+            sawClass = true;
+            // The header line names every metric it writes: spot-check keys.
+            CHECK(std::strstr(line, "allocs=") != nullptr);
+            CHECK(std::strstr(line, "cached_peak=") != nullptr);
+        }
+        if (std::strncmp(line, "large ", 6) == 0) {
+            sawLarge = true;
+        }
+    }
+    std::fclose(f);
+    CHECK(sawClass);
+    CHECK(sawLarge);
+    std::remove(path);
+}

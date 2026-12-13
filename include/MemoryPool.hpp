@@ -22,5 +22,14 @@ namespace mgkl {
         static void Deallocate(void * p);
 
         static void ReleaseFreeMemory();
+
+        // Serialize the default pool's activity counters to `path` for
+        // offline analysis (tools/PoolTune). This is the tuning workflow's
+        // only library-side hook: collect during a tuning build
+        // (MEMPOOL_STATS=1), analyze outside the process, ship the
+        // production build with MEMPOOL_STATS=0. Format is versioned
+        // text; with instrumentation compiled out the file lists zero
+        // traffic. Returns false if the file cannot be written.
+        static bool DumpStats(const char * path);
     };
 } // namespace mgkl
