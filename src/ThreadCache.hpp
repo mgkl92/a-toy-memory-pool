@@ -18,8 +18,10 @@ namespace mgkl {
     public:
         ThreadCache(CentralCache & central, PoolStats & stats)
             : central_(central), stats_(stats), local_(stats.RegisterThread()) {
-            freeList_.fill(nullptr);
-            freeListSize_.fill(0);
+            for (size_t i = 0; i < kNumClasses; ++i) {
+                cls_[i].head = nullptr;
+                cls_[i].size = 0;
+            }
             quarantine_.fill(nullptr);
         }
 
@@ -39,10 +41,10 @@ namespace mgkl {
                 return big;
             }
 
-            void * p = freeList_[sizeClass];
+            void * p = cls_[sizeClass].head;
             if (p != nullptr) {
-                freeList_[sizeClass] = *reinterpret_cast<void **>(p);
-                --freeListSize_[sizeClass];
+                cls_[sizeClass].head = *reinterpret_cast<void **>(p);
+                --cls_[sizeClass].size;
                 assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
                 quarantineDrop(p);
                 local_->OnAlloc(sizeClass, size);
@@ -59,14 +61,14 @@ namespace mgkl {
                 abortDoubleFree(p);
             }
 
-            *reinterpret_cast<void **>(p) = freeList_[sizeClass];
-            freeList_[sizeClass] = p;
-            ++freeListSize_[sizeClass];
+            *reinterpret_cast<void **>(p) = cls_[sizeClass].head;
+            cls_[sizeClass].head = p;
+            ++cls_[sizeClass].size;
             local_->OnFree(sizeClass);
             local_->OnCached(sizeClass, 1);
 
             if (shouldReturnToCentralCache(sizeClass)) {
-                returnToCentralCache(freeList_[sizeClass], sizeClass);
+                returnToCentralCache(cls_[sizeClass].head, sizeClass);
             }
         }
 
@@ -136,9 +138,14 @@ namespace mgkl {
         }
 
     private:
-        std::array<void *, kNumClasses> freeList_;
+        // Per-class hot pair on ONE line: single-size loops fit in L1, but
+        // 9-class interleaving (json-dom) made two parallel arrays thrash.
+        struct FreeClass {
+            void * head;
+            size_t size;
+        };
 
-        std::array<size_t, kNumClasses> freeListSize_;
+        std::array<FreeClass, kNumClasses> cls_;
 
         CentralCache & central_;
 

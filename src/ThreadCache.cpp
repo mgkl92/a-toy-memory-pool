@@ -25,7 +25,7 @@ namespace mgkl {
         const SizeClassTable & table = sizeClasses();
 
         for (size_t sizeClass = 0; sizeClass < table.count; ++sizeClass) {
-            void * head = freeList_[sizeClass];
+            void * head = cls_[sizeClass].head;
 
             if (head == nullptr) {
                 continue;
@@ -47,8 +47,8 @@ namespace mgkl {
             central_.returnRange(head, tail, count, sizeClass);
             local_->OnFlush(sizeClass, count);
 
-            freeList_[sizeClass] = nullptr;
-            freeListSize_[sizeClass] = 0;
+            cls_[sizeClass].head = nullptr;
+            cls_[sizeClass].size = 0;
         }
 
         // After the flush: the counters record it, then the thread leaves
@@ -58,7 +58,7 @@ namespace mgkl {
     }
 
     bool ThreadCache::shouldReturnToCentralCache(size_t sizeClass) {
-        return (freeListSize_[sizeClass] > sizeClasses().ceiling[sizeClass]);
+        return (cls_[sizeClass].size > sizeClasses().ceiling[sizeClass]);
     }
 
     void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {
@@ -69,10 +69,10 @@ namespace mgkl {
         }
 
         void * res = start;
-        freeList_[sizeClass] = *reinterpret_cast<void **>(start);
+        cls_[sizeClass].head = *reinterpret_cast<void **>(start);
 
         if (batchNum > 0) {
-            freeListSize_[sizeClass] += batchNum - 1;
+            cls_[sizeClass].size += batchNum - 1;
             local_->OnRefill(sizeClass, batchNum);
             local_->OnCached(sizeClass, batchNum - 1);
         }
@@ -81,7 +81,7 @@ namespace mgkl {
     }
 
     void ThreadCache::returnToCentralCache(void * start, size_t sizeClass) {
-        size_t batchNum = freeListSize_[sizeClass];
+        size_t batchNum = cls_[sizeClass].size;
 
         if (start == nullptr || batchNum <= 1) {
             return;
@@ -104,7 +104,7 @@ namespace mgkl {
         }
 
         *reinterpret_cast<void **>(splitNode) = nullptr;
-        freeListSize_[sizeClass] = keepNum;
+        cls_[sizeClass].size = keepNum;
 
         void * tail = nextNode;
         size_t count = 1;

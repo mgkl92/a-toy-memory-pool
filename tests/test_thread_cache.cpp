@@ -121,7 +121,7 @@ TEST(ThreadCache, thread_cache_failed_refill_keeps_the_count_at_zero) {
     g_fail_refill = false;
 
     EXPECT_TRUE(second == nullptr);
-    EXPECT_EQ(static_cast<long long>(cache.freeListSize_[0]), 0);
+    EXPECT_EQ(static_cast<long long>(cache.cls_[0].size), 0);
 }
 
 TEST(ThreadCache, thread_cache_flushes_cached_objects_on_thread_exit) {
@@ -179,8 +179,8 @@ TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
         cache.deallocate(blocks[i], 2048);
     }
 
-    EXPECT_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), static_cast<long long>(keep));
-    EXPECT_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)),
+    EXPECT_EQ(static_cast<long long>(cache.cls_[sizeClass].size), static_cast<long long>(keep));
+    EXPECT_EQ(static_cast<long long>(chainLength(cache.cls_[sizeClass].head, 100)),
              static_cast<long long>(keep));
     EXPECT_EQ(static_cast<long long>(g_return_count), static_cast<long long>(returned));
     EXPECT_EQ(static_cast<long long>(g_return_actual), static_cast<long long>(returned));
@@ -213,8 +213,8 @@ TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
 
     EXPECT_EQ(static_cast<long long>(g_return_count), 2);
     EXPECT_EQ(static_cast<long long>(g_return_actual), 2);
-    EXPECT_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), 2);
-    EXPECT_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)), 2);
+    EXPECT_EQ(static_cast<long long>(cache.cls_[sizeClass].size), 2);
+    EXPECT_EQ(static_cast<long long>(chainLength(cache.cls_[sizeClass].head, 100)), 2);
 
     g_refill_batch = 1;
 }
