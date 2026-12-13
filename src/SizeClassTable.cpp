@@ -26,8 +26,5 @@ namespace mgkl {
         }
     }
 
-    const SizeClassTable & sizeClasses() {
-        static const SizeClassTable table;
-        return table;
-    }
+    SizeClassTable g_sizeClassTable;
 } // namespace mgkl

@@ -69,5 +69,13 @@ namespace mgkl {
         }
     };
 
-    const SizeClassTable & sizeClasses();
+    // Namespace-scope object rather than a function-local static: the hot
+    // path gets a fixed link-time address with no magic-static guard load,
+    // and sizeClasses() inlines away. Built (from ActiveLadder) before main;
+    // nothing uses it during other TUs' static initialization.
+    extern SizeClassTable g_sizeClassTable;
+
+    inline const SizeClassTable & sizeClasses() {
+        return g_sizeClassTable;
+    }
 } // namespace mgkl

@@ -15,6 +15,12 @@ namespace mgkl {
 
         struct CacheHolder {
             std::vector<CacheEntry> entries;
+            // Common case is one pool per thread: answer it from two hot
+            // fields instead of scanning the vector through TLS indirection.
+            Pool * lastPool;
+            ThreadCache * lastCache;
+
+            CacheHolder() : lastPool(nullptr), lastCache(nullptr) {}
         };
 
         thread_local CacheHolder g_holder;
@@ -23,8 +29,14 @@ namespace mgkl {
     Pool::Pool() : pages_(pageMap_, stats_), central_(pages_, stats_) {}
 
     ThreadCache & Pool::threadCache() {
+        if (g_holder.lastPool == this) {
+            return *g_holder.lastCache;
+        }
+
         for (CacheEntry & entry : g_holder.entries) {
             if (entry.pool == this) {
+                g_holder.lastPool = this;
+                g_holder.lastCache = entry.cache.get();
                 return *entry.cache;
             }
         }
@@ -33,6 +45,8 @@ namespace mgkl {
         entry.pool = this;
         entry.cache.reset(new ThreadCache(central_, stats_));
         g_holder.entries.push_back(std::move(entry));
+        g_holder.lastPool = this;
+        g_holder.lastCache = g_holder.entries.back().cache.get();
         return *g_holder.entries.back().cache;
     }
 
