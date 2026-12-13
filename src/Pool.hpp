@@ -84,5 +84,12 @@ namespace mgkl {
         CentralCache central_;
     };
 
-    Pool & DefaultPool();
+    // Link-time address, no magic-static guard on the facade hot path
+    // (same reasoning as g_sizeClassTable): Pool's constructor only
+    // initializes members, no mapping happens until first allocation.
+    extern Pool g_defaultPool;
+
+    inline Pool & DefaultPool() {
+        return g_defaultPool;
+    }
 } // namespace mgkl

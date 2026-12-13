@@ -61,8 +61,5 @@ namespace mgkl {
         out.metadataBlocks = pages_.metadataBlocks();
     }
 
-    Pool & DefaultPool() {
-        static Pool pool;
-        return pool;
-    }
+    Pool g_defaultPool;
 } // namespace mgkl
