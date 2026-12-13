@@ -43,6 +43,7 @@ if(MEMPOOL_BUILD_TESTS)
     tests/test_thread_cache.cpp
     src/ThreadCache.cpp
     src/MetadataSlab.cpp
+    src/PageMap.cpp
     src/SizeClassTable.cpp
   )
   target_link_libraries(thread_cache_tests PRIVATE Threads::Threads)
