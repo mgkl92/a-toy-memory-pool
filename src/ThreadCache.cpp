@@ -1,5 +1,6 @@
 #include "ThreadCache.hpp"
 
+#include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include "CentralCache.hpp"
@@ -52,6 +53,8 @@ namespace mgkl {
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
             void * big = central_.allocateLarge(size);
+            assert(big == nullptr ||
+                   0 == (reinterpret_cast<uintptr_t>(big) & (ALIGNMENT - 1)));
             quarantineDrop(big);
             return big;
         }
@@ -59,6 +62,7 @@ namespace mgkl {
         if (void * p = freeList_[sizeClass]) {
             freeList_[sizeClass] = *reinterpret_cast<void **>(p);
             --freeListSize_[sizeClass];
+            assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
             quarantineDrop(p);
             stats_.OnAlloc(sizeClass, size);
             stats_.OnUncached(sizeClass, 1);
@@ -67,6 +71,7 @@ namespace mgkl {
 
         void * fromCentral = fetchFromCentralCache(sizeClass);
         if (fromCentral != nullptr) {
+            assert(0 == (reinterpret_cast<uintptr_t>(fromCentral) & (ALIGNMENT - 1)));
             quarantineDrop(fromCentral);
             stats_.OnAlloc(sizeClass, size);
         }

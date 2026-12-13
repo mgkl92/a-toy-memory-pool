@@ -4,6 +4,7 @@
 #include "Pool.hpp"
 
 #include <csignal>
+#include <cstdint>
 #include <cstring>
 #include <thread>
 #include <sys/resource.h>
@@ -325,4 +326,42 @@ TEST(exhaustion_returns_nullptr_without_aborting) {
     waitpid(kid, &status, 0);
     CHECK(WIFEXITED(status));
     CHECK_EQ(WEXITSTATUS(status), 0);
+}
+
+TEST(alignment_contract_holds_for_every_return) {
+    using namespace mgkl;
+
+    // Foundation: the ladder must only contain ALIGNMENT multiples, and
+    // PAGE_SIZE itself must be a multiple, or slot addressing breaks below.
+    const SizeClassTable & table = sizeClasses();
+    for (size_t c = 0; c < table.count; ++c) {
+        CHECK_EQ(table.sizes[c] % ALIGNMENT, size_t(0));
+    }
+    CHECK_EQ(PAGE_SIZE % ALIGNMENT, size_t(0));
+
+    Pool & pool = *(new Pool());
+
+    const size_t probes[] = {1, 2, 3, 7, 8, 9, 63, 64, 1023, 1024, 1025,
+                             4095, 4096, 100000, 262143, 262144,
+                             262145, 300000, 1024 * 1024, (4u << 20) + 3};
+
+    // Fresh spans: slots are computed as base + i * size.
+    void * first[sizeof(probes) / sizeof(probes[0])];
+    for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
+        first[i] = pool.Allocate(probes[i]);
+        CHECK(first[i] != nullptr);
+        CHECK_EQ(reinterpret_cast<uintptr_t>(first[i]) & (ALIGNMENT - 1), uintptr_t(0));
+    }
+
+    // Freed-then-reallocated: pointers now come off intrusive free lists,
+    // including the large path through the page cache.
+    for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
+        pool.Deallocate(first[i]);
+    }
+    for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
+        void * p = pool.Allocate(probes[i]);
+        CHECK(p != nullptr);
+        CHECK_EQ(reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1), uintptr_t(0));
+        pool.Deallocate(p);
+    }
 }
