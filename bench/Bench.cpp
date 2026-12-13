@@ -97,10 +97,13 @@ namespace {
     // from the same split-mix stream so every backend sees identical size
     // sequences).
 
-    size_t pickJson(uint64_t & rng) {  // JSON -> DOM
+    size_t pickJson(uint64_t & rng) {  // JSON -> DOM, <1% long-text tail
         static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
-        static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};
-        const uint64_t r = splitMix64(rng) % 200;
+        static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};  // sum 100
+        if (splitMix64(rng) % 256 == 0) {
+            return 4096;  // ~0.4% long string/number blob
+        }
+        const uint64_t r = splitMix64(rng) % 100;
         unsigned acc = 0;
         for (size_t i = 0; i < 9; ++i) {
             acc += static_cast<unsigned>(freq[i]);
@@ -108,7 +111,7 @@ namespace {
                 return w[i];
             }
         }
-        return 4096;
+        return w[8];
     }
 
     size_t pickEcs(uint64_t & rng) {   // entity-component system

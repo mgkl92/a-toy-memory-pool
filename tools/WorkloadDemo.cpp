@@ -83,18 +83,21 @@ namespace {
 
     // JSON -> DOM: many tiny numbers/keys, medium strings, container nodes,
     // a rare long text value. Hot tail dominated by small classes.
-    size_t pickJson(std::mt19937 & rng) {
-        static const size_t w[] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
-        static const int   freq[] = {14, 22, 18, 16, 10, 8, 6, 4, 2};  // ~200 total
-        std::uniform_int_distribution<int> d(0, 199);
-        int r = d(rng), acc = 0;
+    size_t pickJson(std::mt19937 & rng) {  // JSON -> DOM, <1% long-text tail
+        static const size_t w[9] = {8, 16, 24, 32, 48, 64, 96, 128, 256};
+        static const int freq[9] = {14, 22, 18, 16, 10, 8, 6, 4, 2};  // sum 100
+        if (std::uniform_int_distribution<int>(0,255)(rng) == 0) {
+            return 4096;  // ~0.4% long string/number blob
+        }
+        const int r = std::uniform_int_distribution<int>(0,99)(rng);
+        unsigned acc = 0;
         for (size_t i = 0; i < 9; ++i) {
-            acc += freq[i];
-            if (r < acc) {
+            acc += static_cast<unsigned>(freq[i]);
+            if (r < static_cast<unsigned>(acc)) {
                 return w[i];
             }
         }
-        return 4096;  // rare long string/number blob
+        return w[8];
     }
 
     // Entity-component system: small fixed component records churn hard;
