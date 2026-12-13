@@ -149,6 +149,61 @@ TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
     CHECK(got == first);
 }
 
+TEST(thread_cache_large_objects_live_in_the_page_heap) {
+    using namespace mgkl;
+
+    ThreadCache & cache = *ThreadCache::getInstance();
+    PageCache & pages = PageCache::getInstance();
+
+    const size_t bytes = 1024 * 1024;
+    const size_t before = pages.freeBytes();
+
+    void * p = cache.allocate(bytes);
+    CHECK(p != nullptr);
+    CHECK_EQ(static_cast<long long>(reinterpret_cast<uintptr_t>(p) % PAGE_SIZE), 0);
+
+    cache.deallocate(p, bytes);
+
+    // If large objects went through malloc (old behaviour) the pool would
+    // know nothing: freeBytes must grow by the whole span.
+    const size_t freedBytes = pages.freeBytes();
+    CHECK(freedBytes >= before + bytes);
+
+    // And the next request of the same size must come from the pool cache:
+    // same page-aligned base, and that span leaves the free list again.
+    void * again = cache.allocate(bytes);
+    CHECK(again == p);
+    CHECK(pages.freeBytes() <= freedBytes - bytes);
+
+    cache.deallocate(again, bytes);
+}
+
+TEST(central_cache_large_objects_round_trip_exact_pages) {
+    using namespace mgkl;
+
+    CentralCache & central = CentralCache::getInstance();
+    PageCache & pages = PageCache::getInstance();
+
+    const size_t small = 700 * 1024;
+    const size_t big = 2 * 1024 * 1024;
+
+    void * a = central.allocateLarge(small);
+    void * b = central.allocateLarge(big);
+    CHECK(a != nullptr);
+    CHECK(b != nullptr);
+    CHECK(a != b);
+
+    const size_t before = pages.freeBytes();
+    central.deallocateLarge(a);
+    central.deallocateLarge(b);
+
+    const size_t expectedPages =
+        ((small + PAGE_SIZE - 1) / PAGE_SIZE + (big + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
+    CHECK(pages.freeBytes() >= before + expectedPages);
+
+    central.deallocateLarge(central.allocateLarge(big));
+}
+
 TEST(central_cache_refill_returns_a_batch) {
     using namespace mgkl;
 

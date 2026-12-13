@@ -2,7 +2,6 @@
 #include "../include/CentralCache.hpp"
 #include "../include/SizeClassTable.hpp"
 #include <cstddef>
-#include <stdlib.h>
 
 namespace mgkl {
     void * ThreadCache::allocate(size_t size) {
@@ -12,7 +11,7 @@ namespace mgkl {
 
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
-            return malloc(size);
+            return CentralCache::getInstance().allocateLarge(size);
         }
 
         if (void * p = freeList_[sizeClass]) {
@@ -57,7 +56,7 @@ namespace mgkl {
     void ThreadCache::deallocate(void * p, size_t size) {
         const size_t sizeClass = sizeClasses().classOf(size);
         if (sizeClass == SizeClassTable::kNoClass) {
-            free(p);
+            CentralCache::getInstance().deallocateLarge(p);
             return;
         }
 

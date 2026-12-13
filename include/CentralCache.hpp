@@ -18,6 +18,9 @@ namespace mgkl {
         void * fetchRange(size_t sizeClass);
         void returnRange(void * head, void * tail, size_t count, size_t sizeClass);
 
+        void * allocateLarge(size_t size);
+        void deallocateLarge(void * p);
+
     private:
         static const size_t kNumClasses = SizeClassTable::kMaxClasses;
 

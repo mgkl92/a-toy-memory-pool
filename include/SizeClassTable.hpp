@@ -12,6 +12,9 @@ namespace mgkl {
     public:
         static const size_t kMaxClasses = 128;
         static const size_t kNoClass = kMaxClasses;
+        // Requests above MAX_BYTES have no class; they take the page-heap
+        // large-object path, recorded on spans as this sizeClass.
+        static const size_t kLargeClass = kNoClass;
 
         // Classes are 0..count-1; kNoClass means "large object / no class".
         size_t count;

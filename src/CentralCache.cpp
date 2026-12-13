@@ -121,6 +121,34 @@ namespace mgkl {
         return head;
     }
 
+    void * CentralCache::allocateLarge(size_t size) {
+        const size_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
+
+        Span * span = PageCache::getInstance().allocateSpan(pages);
+        if (span == nullptr) {
+            return nullptr;
+        }
+
+        span->slotSize = size;
+        span->slots = 1;
+        span->freeCount = 0;
+        span->freeList = nullptr;
+        span->sizeClass = SizeClassTable::kLargeClass;
+
+        return span->base;
+    }
+
+    void CentralCache::deallocateLarge(void * p) {
+        Span * span = pageMap_->get(p);
+
+        if (span != nullptr) {
+            assert(span->sizeClass == SizeClassTable::kLargeClass);
+            assert(span->freeCount == 0);
+            span->freeCount = 1;
+            PageCache::getInstance().deallocateSpan(span);
+        }
+    }
+
     void CentralCache::returnRange(void * head, void * tail, size_t count, size_t sizeClass) {
         if (head == nullptr || tail == nullptr || count == 0 || sizeClass >= sizeClasses().count) {
             return;

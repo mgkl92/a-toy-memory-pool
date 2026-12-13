@@ -81,6 +81,21 @@ void CentralCache::returnRange(void * head, void * tail, size_t count, size_t) {
     *reinterpret_cast<void **>(tail) = nullptr;
 }
 
+void * CentralCache::allocateLarge(size_t) {
+    if (g_fail_refill || g_next_block + 1 > kFakeBlocks) {
+        return nullptr;
+    }
+
+    void * block = blockAt(g_next_block);
+    *reinterpret_cast<void **>(block) = nullptr;
+    ++g_next_block;
+    return block;
+}
+
+void CentralCache::deallocateLarge(void *) {
+    ++g_return_count;
+}
+
 } // namespace mgkl
 
 TEST(thread_cache_failed_refill_keeps_the_count_at_zero) {
