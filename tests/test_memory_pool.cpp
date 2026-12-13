@@ -6,6 +6,7 @@
 #include <csignal>
 #include <cstring>
 #include <thread>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -262,3 +263,66 @@ TEST(quarantine_covers_large_objects) {
     CHECK(!childAborts(dfLargeLegit));
 }
 #endif
+
+namespace {
+    mgkl::Pool * g_oomPool = nullptr;
+
+    // Runs in a child whose address-space rlimit is smaller than the loop's
+    // demand: Allocate must report failure as nullptr, and the frees after it
+    // must not corrupt or abort. With sanitizers the inherited shadow map
+    // makes every new mapping fail immediately, which is the same path.
+    void oomChild() {
+        struct rlimit rl;
+        rl.rlim_cur = 192u * 1024u * 1024u;
+        rl.rlim_max = rl.rlim_cur;
+
+        if (setrlimit(RLIMIT_AS, &rl) != 0) {
+            _exit(2);
+        }
+
+        void * kept[64];
+        size_t n = 0;
+        bool sawNull = false;
+
+        for (int i = 0; i < 4096; ++i) {
+            void * p = g_oomPool->Allocate(4 * 1024 * 1024);
+            if (p == nullptr) {
+                sawNull = true;
+                break;
+            }
+            if (n < 64) {
+                kept[n++] = p;
+            }
+        }
+
+        if (!sawNull) {
+            _exit(3);
+        }
+
+        for (size_t i = 0; i < n; ++i) {
+            g_oomPool->Deallocate(kept[i]);
+        }
+
+        // Small request after exhaustion: still either a pointer or nullptr,
+        // never a crash.
+        g_oomPool->Deallocate(g_oomPool->Allocate(64));
+        g_oomPool->Deallocate(nullptr);
+        _exit(0);
+    }
+} // namespace
+
+TEST(exhaustion_returns_nullptr_without_aborting) {
+    using namespace mgkl;
+    g_oomPool = new Pool();
+
+    const pid_t kid = fork();
+    if (kid == 0) {
+        oomChild();
+    }
+    CHECK(kid > 0);
+
+    int status = 0;
+    waitpid(kid, &status, 0);
+    CHECK(WIFEXITED(status));
+    CHECK_EQ(WEXITSTATUS(status), 0);
+}
