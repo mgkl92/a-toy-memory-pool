@@ -73,10 +73,11 @@ namespace mgkl {
         span->prev = nullptr;
     }
 
-    void * CentralCache::fetchRange(size_t sizeClass) {
+    void * CentralCache::fetchRange(size_t sizeClass, size_t * countOut) {
         const SizeClassTable & table = sizeClasses();
 
         if (sizeClass >= table.count) {
+            *countOut = 0;
             return nullptr;
         }
 
@@ -91,6 +92,7 @@ namespace mgkl {
 
             if (span == nullptr) {
                 locks_[sizeClass].clear(std::memory_order_release);
+                *countOut = 0;
                 return nullptr;
             }
         }
@@ -120,6 +122,7 @@ namespace mgkl {
         span->freeCount -= taken;
 
         locks_[sizeClass].clear(std::memory_order_release);
+        *countOut = taken;
         return head;
     }
 

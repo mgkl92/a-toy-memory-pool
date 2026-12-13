@@ -54,14 +54,16 @@ CentralCache::CentralCache(PageCache & pages, PoolStats & stats)
     spans_.fill(nullptr);
 }
 
-void * CentralCache::fetchRange(size_t) {
+void * CentralCache::fetchRange(size_t, size_t * countOut) {
     if (g_fail_refill) {
+        *countOut = 0;
         return nullptr;
     }
 
     const size_t batch = g_refill_batch;
 
     if (batch == 0 || g_next_block + batch > kFakeBlocks) {
+        *countOut = 0;
         return nullptr;
     }
 
@@ -72,6 +74,7 @@ void * CentralCache::fetchRange(size_t) {
 
     void * head = blockAt(g_next_block);
     g_next_block += batch;
+    *countOut = batch;
     return head;
 }
 

@@ -62,21 +62,14 @@ namespace mgkl {
     }
 
     void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {
-        void * start = central_.fetchRange(sizeClass);
-        if (!start) {
+        size_t batchNum = 0;
+        void * start = central_.fetchRange(sizeClass, &batchNum);
+        if (start == nullptr) {
             return nullptr;
         }
 
         void * res = start;
         freeList_[sizeClass] = *reinterpret_cast<void **>(start);
-
-        size_t batchNum = 0;
-        void * cur = start;
-
-        while (cur != nullptr) {
-            ++batchNum;
-            cur = *reinterpret_cast<void **>(cur);
-        }
 
         if (batchNum > 0) {
             freeListSize_[sizeClass] += batchNum - 1;

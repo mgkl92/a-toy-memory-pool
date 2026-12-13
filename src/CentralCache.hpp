@@ -14,7 +14,7 @@ namespace mgkl {
     public:
         CentralCache(PageCache & pages, PoolStats & stats);
 
-        void * fetchRange(size_t sizeClass);
+        void * fetchRange(size_t sizeClass, size_t * countOut);
         void returnRange(void * head, void * tail, size_t count, size_t sizeClass);
 
         void * allocateLarge(size_t size);

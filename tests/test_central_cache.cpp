@@ -30,10 +30,12 @@ TEST(central_cache_reuses_a_span_after_a_partial_return) {
     Pool pool;
     CentralCache & central = pool.central();
 
-    void * batch = central.fetchRange(sizeClass);
+    size_t fc1 = 0;
+    void * batch = central.fetchRange(sizeClass, &fc1);
     CHECK(batch != nullptr);
     CHECK_EQ(static_cast<long long>(slots), 8);
     CHECK_EQ(static_cast<long long>(chainLength(batch, 16)), static_cast<long long>(slots));
+    CHECK_EQ(static_cast<long long>(fc1), static_cast<long long>(chainLength(batch, 16)));
 
     void * returned[8];
     returned[0] = batch;
@@ -46,7 +48,8 @@ TEST(central_cache_reuses_a_span_after_a_partial_return) {
 
     central.returnRange(batch, returned[half - 1], half, sizeClass);
 
-    void * again = central.fetchRange(sizeClass);
+    size_t fc2 = 0;
+    void * again = central.fetchRange(sizeClass, &fc2);
     bool fromReturned = false;
 
     for (size_t i = 0; i < half; ++i) {
@@ -72,7 +75,8 @@ TEST(central_cache_returns_a_fully_free_large_span_to_the_page_cache) {
     const size_t before = pageCache.freeBytes();
     CHECK_EQ(static_cast<long long>(table.slots(sizeClass)), 1);
 
-    void * a = central.fetchRange(sizeClass);
+    size_t fc3 = 0;
+    void * a = central.fetchRange(sizeClass, &fc3);
     CHECK(a != nullptr);
 
     central.returnRange(a, a, 1, sizeClass);
@@ -94,7 +98,8 @@ TEST(central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
     Pool pool;
     CentralCache & central = pool.central();
 
-    void * batch = central.fetchRange(class_a);
+    size_t fc4 = 0;
+    void * batch = central.fetchRange(class_a, &fc4);
     CHECK(batch != nullptr);
 
     const size_t count = chainLength(batch, 16);
@@ -107,7 +112,8 @@ TEST(central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
 
     central.returnRange(batch, tail, count, class_a);
 
-    void * got = central.fetchRange(class_b);
+    size_t fc5 = 0;
+    void * got = central.fetchRange(class_b, &fc5);
     CHECK(got == batch);
 }
 
@@ -147,7 +153,8 @@ TEST(thread_cache_exit_returns_objects_to_the_page_cache) {
 
     CHECK(first != nullptr);
 
-    void * got = pool.central().fetchRange(class_b);
+    size_t fc6 = 0;
+    void * got = pool.central().fetchRange(class_b, &fc6);
     CHECK(got == first);
 }
 
@@ -214,12 +221,15 @@ TEST(central_cache_refill_returns_a_batch) {
     Pool pool;
     CentralCache & central = pool.central();
 
-    void * first = central.fetchRange(0);
+    size_t fc7 = 0;
+    void * first = central.fetchRange(0, &fc7);
     CHECK(first != nullptr);
     CHECK_EQ(static_cast<long long>(chainLength(first, 100)),
              static_cast<long long>(sizeClasses().batch[0]));
+    CHECK_EQ(static_cast<long long>(fc7), static_cast<long long>(chainLength(first, 100)));
 
-    void * second = central.fetchRange(0);
+    size_t fc8 = 0;
+    void * second = central.fetchRange(0, &fc8);
     CHECK(second != nullptr);
     CHECK(second != first);
     CHECK_EQ(static_cast<long long>(chainLength(second, 100)),
