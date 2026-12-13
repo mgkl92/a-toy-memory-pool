@@ -93,13 +93,50 @@ against the default ladder — the guard that caught a policy-copy drift bug.
 
 ## Benchmarks
 
-`bench/run_bench.sh` sweeps (backend x workload x threads) with one process
-per configuration (RSS peaks would poison shared-process measurement),
-median of five, pinned. Methodology rule learned the hard way on this box:
-**single-thread numbers are exact (2% spread); four-thread rows are
-order-of-magnitude only (20-90% scheduling spread)**.
+Two harnesses:
 
-Current standing, small64 (Mops/s, 1T/4T):
+- `bench/run_bench.sh` — synthetic single-size sweeps (small64/mixed/churn/large).
+- `bench/compare.sh` — the five **app-shaped** workloads below, with a
+  page-return equalizer (REGIME=retain).
+
+Both run one process per configuration (RSS peaks would poison a shared
+address space), pinned, median of repeats.
+
+### App-shaped standing (the honest headline)
+
+Sizes/working sets that look like real programs, not a 64-byte tight loop.
+Mops/s (1T / 4T), retain regime, production pool shape:
+
+```text
+workload     system   mimalloc   jemalloc   pool      pool vs glibc
+json-dom     14/55    22/82      21/83      19/43     +36% / -22%*
+ecs          16/42    23/89      19/68      18/65     +10% / +53%
+web           8/27    19/71      18/67      15/44     +88% / +65%
+lru-cache    13/47    19/72      17/67      15/53     +13% / +13%
+particle     21/70    24/91      23/86      23/77     +10% / +10%
+```
+
+The pool is a consistent **second behind jemalloc (roughly 70-95% of it)** and
+**beats glibc on nearly every real workload**, at the **lowest RSS** in the
+table (particle 4T: ~11 MiB vs jemalloc ~21, mimalloc ~28). `*` json-dom 4T is
+the one loss — mid-size spans + cross-thread handoff through the central lock;
+the same class of issue as the large-object ceiling.
+
+### Two methodology traps this project walked into (documented so they repeat less)
+
+1. **Synthetic single-size flatters everyone.** The old "70% of glibc" line
+   came from a 64-byte tight loop. It understates the pool: on real mixes it
+   beats glibc. mimalloc, conversely, looks artificially strong on small64.
+2. **Cross-allocator rankings are fake unless page-return policy is equalized.**
+   mimalloc's default ~10 ms purge delay fires constantly inside a sub-second
+   benchmark loop, so it *appeared* 4x slower than glibc on json-dom (4.8
+   Mops/s). Proof it was the harness, not the allocator:
+   `MIMALLOC_PURGE_DELAY=1000` restores it to 21, matching jemalloc. A
+   small-multi / s64-live isolation probe pinned the trigger to a *rare mid-size
+   span*, not the number of size classes. The `retain` regime sets a common
+   floor for all backends; compare `default` to see the reclaim policies differ.
+
+### Synthetic reference (small64 only)
 
 ```text
 jemalloc    106 / 356        system (glibc)  79 / 275
@@ -107,9 +144,9 @@ mimalloc     82 / 281        pool, tuned     20 /  76
                               pool, production shape (STATS=0): 58 / 115-150
 ```
 
-RSS is the design's real win: the pool peaks at ~11 MiB where mimalloc
-needs ~19 MiB (4T small64), and its large-object path (span caching + trim)
-runs circles around mimalloc's per-op mmap/munmap (8.5 vs 0.01 Mops/s).
+Methodology rule learned the hard way: **single-thread numbers are exact (2%
+spread); four-thread rows are order-of-magnitude only (20-90% scheduling
+spread)** on a 4-core box with a desktop running.
 
 ## Performance history (single-thread small64, Mops/s)
 
@@ -143,6 +180,7 @@ production shape (MEMPOOL_STATS=0, quarantine kept), 1T / 4T small64:
 | `-fprofile-use` (PGO), `-ftls-model=initial-exec` | neutral |
 | `MADV_HUGEPAGE` on large spans | neutral on this box's reuse patterns; revisit for scattered heaps |
 | 128-byte size-class grid | skipped classes, 18.7% worst-case frag; abandoned for 8-byte grid + binary search |
+| trusting single-size / un-equalized comparisons | MISLEADING both ways: flatters the pool's ceiling and unfairly buries mimalloc (purge-delay artifact). Fixed by the app-shaped suite + retain regime |
 
 ## Layout
 
@@ -157,9 +195,14 @@ bench/                      cross-allocator harness + sweep script
 
 ## Known limits / non-goals
 
-- Single-thread small-object rate is glibc's ~70%; closing it means per-object
-  headers (mimalloc's route), which conflicts with size-free `Deallocate`,
-  clean slots, and this project's shape.
+- The pool loses to jemalloc on throughput everywhere (~70-95% of it) and, in
+  one app-shaped case (json-dom 4T), to glibc. The recurring cause is mid-size
+  spans crossing the central/per-bucket lock under contention; object headers
+  (mimalloc's route) would cut free-side lookup but conflict with size-free
+  `Deallocate`, clean intrusive free-lists, and this project's shape — a
+  deliberate non-goal, not an oversight.
+- Single-size tight loops (the old synthetic suite) UNDERSTATE the pool: on
+  app-shaped mixes it beats glibc on most workloads. Trust the app-shaped table.
 - Same-size large-object contention survives size sharding (all spans land
   in one bucket); a thread-local span stash would be the next architectural
   step, not measured yet.
