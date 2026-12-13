@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "metadata_slab.h"
-#include "page_cache.h"
+#include "base/metadata_slab.h"
+#include "page/page_cache.h"
 
 TEST(PageCache, metadata_slab_reuses_released_records) {
     using namespace mgkl;

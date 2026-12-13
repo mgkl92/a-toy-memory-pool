@@ -1,9 +1,9 @@
-#ifndef MEMPOOL_SRC_STATS_H_
-#define MEMPOOL_SRC_STATS_H_
+#ifndef MEMPOOL_SRC_BASE_STATS_H_
+#define MEMPOOL_SRC_BASE_STATS_H_
 
 
-#include "metadata_slab.h"
-#include "size_class_table.h"
+#include "base/metadata_slab.h"
+#include "config/size_class_table.h"
 
 #ifndef MEMPOOL_STATS
 #define MEMPOOL_STATS 1
@@ -321,4 +321,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_STATS_H_
+#endif  // MEMPOOL_SRC_BASE_STATS_H_

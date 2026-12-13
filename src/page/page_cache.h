@@ -1,12 +1,12 @@
-#ifndef MEMPOOL_SRC_PAGE_CACHE_H_
-#define MEMPOOL_SRC_PAGE_CACHE_H_
+#ifndef MEMPOOL_SRC_PAGE_PAGE_CACHE_H_
+#define MEMPOOL_SRC_PAGE_PAGE_CACHE_H_
 
 
-#include "common.h"
-#include "metadata_slab.h"
-#include "page_map.h"
-#include "span.h"
-#include "stats.h"
+#include "base/common.h"
+#include "base/metadata_slab.h"
+#include "page/page_map.h"
+#include "base/span.h"
+#include "base/stats.h"
 
 #include <atomic>
 #include <cstddef>
@@ -81,4 +81,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_PAGE_CACHE_H_
+#endif  // MEMPOOL_SRC_PAGE_PAGE_CACHE_H_

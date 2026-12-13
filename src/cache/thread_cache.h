@@ -1,11 +1,11 @@
-#ifndef MEMPOOL_SRC_THREAD_CACHE_H_
-#define MEMPOOL_SRC_THREAD_CACHE_H_
+#ifndef MEMPOOL_SRC_CACHE_THREAD_CACHE_H_
+#define MEMPOOL_SRC_CACHE_THREAD_CACHE_H_
 
 
-#include "central_cache.h"
-#include "common.h"
-#include "size_class_table.h"
-#include "stats.h"
+#include "cache/central_cache.h"
+#include "base/common.h"
+#include "config/size_class_table.h"
+#include "base/stats.h"
 
 #include <array>
 #include <cassert>
@@ -160,4 +160,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_THREAD_CACHE_H_
+#endif  // MEMPOOL_SRC_CACHE_THREAD_CACHE_H_

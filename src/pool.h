@@ -2,11 +2,11 @@
 #define MEMPOOL_SRC_POOL_H_
 
 
-#include "central_cache.h"
-#include "page_cache.h"
-#include "page_map.h"
-#include "stats.h"
-#include "thread_cache.h"
+#include "cache/central_cache.h"
+#include "page/page_cache.h"
+#include "page/page_map.h"
+#include "base/stats.h"
+#include "cache/thread_cache.h"
 
 #include <memory>
 #include <utility>

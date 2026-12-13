@@ -4,9 +4,9 @@
 // -DMEMPOOL_TABLE_SRC=/path/to/custom.cpp compiling against
 // SizeClassLadder.hpp; this file must then be excluded from the target.
 
-#include "size_class_ladder.h"
+#include "config/size_class_ladder.h"
 
-#include "common.h"
+#include "base/common.h"
 
 namespace mgkl {
     const SizeClassLadder & ActiveLadder() {

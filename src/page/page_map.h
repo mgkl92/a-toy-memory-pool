@@ -1,10 +1,10 @@
-#ifndef MEMPOOL_SRC_PAGE_MAP_H_
-#define MEMPOOL_SRC_PAGE_MAP_H_
+#ifndef MEMPOOL_SRC_PAGE_PAGE_MAP_H_
+#define MEMPOOL_SRC_PAGE_PAGE_MAP_H_
 
 
-#include "common.h"
-#include "metadata_slab.h"
-#include "span.h"
+#include "base/common.h"
+#include "base/metadata_slab.h"
+#include "base/span.h"
 
 #include <atomic>
 #include <cstdint>
@@ -66,4 +66,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_PAGE_MAP_H_
+#endif  // MEMPOOL_SRC_PAGE_PAGE_MAP_H_

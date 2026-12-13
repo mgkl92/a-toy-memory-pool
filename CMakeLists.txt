@@ -16,16 +16,16 @@ set(MEMPOOL_TABLE_SRC "" CACHE FILEPATH
 if(MEMPOOL_TABLE_SRC)
   set(MEMPOOL_LADDER_SRC ${MEMPOOL_TABLE_SRC})
 else()
-  set(MEMPOOL_LADDER_SRC src/size_class_table_default.cc)
+  set(MEMPOOL_LADDER_SRC src/config/size_class_table_default.cc)
 endif()
 
 add_library(${PROJECT_NAME} STATIC
-  src/thread_cache.cc
-  src/central_cache.cc
-  src/page_cache.cc
-  src/page_map.cc
-  src/metadata_slab.cc
-  src/size_class_table.cc
+  src/cache/thread_cache.cc
+  src/cache/central_cache.cc
+  src/page/page_cache.cc
+  src/page/page_map.cc
+  src/base/metadata_slab.cc
+  src/config/size_class_table.cc
   ${MEMPOOL_LADDER_SRC}
   src/pool.cc
   src/memory_pool.cc
@@ -71,10 +71,10 @@ if(MEMPOOL_BUILD_TESTS)
 
   add_executable(thread_cache_tests
     tests/test_thread_cache.cc
-    src/thread_cache.cc
-    src/metadata_slab.cc
-    src/page_map.cc
-    src/size_class_table.cc
+    src/cache/thread_cache.cc
+    src/base/metadata_slab.cc
+    src/page/page_map.cc
+    src/config/size_class_table.cc
     ${MEMPOOL_LADDER_SRC}
   )
   target_link_libraries(thread_cache_tests PRIVATE gtest gtest_main Threads::Threads)

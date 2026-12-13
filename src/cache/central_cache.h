@@ -1,11 +1,11 @@
-#ifndef MEMPOOL_SRC_CENTRAL_CACHE_H_
-#define MEMPOOL_SRC_CENTRAL_CACHE_H_
+#ifndef MEMPOOL_SRC_CACHE_CENTRAL_CACHE_H_
+#define MEMPOOL_SRC_CACHE_CENTRAL_CACHE_H_
 
 
-#include "common.h"
-#include "size_class_table.h"
-#include "span.h"
-#include "stats.h"
+#include "base/common.h"
+#include "config/size_class_table.h"
+#include "base/span.h"
+#include "base/stats.h"
 #include <atomic>
 
 namespace mgkl {
@@ -45,4 +45,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_CENTRAL_CACHE_H_
+#endif  // MEMPOOL_SRC_CACHE_CENTRAL_CACHE_H_

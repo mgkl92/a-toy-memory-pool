@@ -1,8 +1,8 @@
-#ifndef MEMPOOL_SRC_SIZE_CLASS_LADDER_H_
-#define MEMPOOL_SRC_SIZE_CLASS_LADDER_H_
+#ifndef MEMPOOL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
+#define MEMPOOL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
 
 
-#include "size_class_table.h"
+#include "config/size_class_table.h"
 
 namespace mgkl {
     // The raw size-class table definition: what the pool was compiled with.
@@ -23,4 +23,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MEMPOOL_SRC_SIZE_CLASS_LADDER_H_
+#endif  // MEMPOOL_SRC_CONFIG_SIZE_CLASS_LADDER_H_
