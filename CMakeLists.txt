@@ -22,6 +22,12 @@ find_package(Threads REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC Threads::Threads)
 
 option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
+option(MEMPOOL_BUILD_TOOLS "Build the tuning recommender" ON)
+
+if(MEMPOOL_BUILD_TOOLS)
+  add_executable(mempool_recommender tools/Recommender.cpp)
+  target_link_libraries(mempool_recommender PRIVATE ${PROJECT_NAME})
+endif()
 
 if(MEMPOOL_BUILD_TESTS)
   enable_testing()

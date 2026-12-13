@@ -132,7 +132,7 @@ namespace mgkl {
         }
 
         stats_.OnSpanAcquired();
-        stats_.OnLargeAlloc();
+        stats_.OnLargeAlloc(size);
 
         span->slotSize = size;
         span->slots = 1;

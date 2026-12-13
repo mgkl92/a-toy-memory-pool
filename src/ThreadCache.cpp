@@ -17,14 +17,14 @@ namespace mgkl {
         if (void * p = freeList_[sizeClass]) {
             freeList_[sizeClass] = *reinterpret_cast<void **>(p);
             --freeListSize_[sizeClass];
-            stats_.OnAlloc(sizeClass);
+            stats_.OnAlloc(sizeClass, size);
             stats_.OnUncached(sizeClass, 1);
             return p;
         }
 
         void * fromCentral = fetchFromCentralCache(sizeClass);
         if (fromCentral != nullptr) {
-            stats_.OnAlloc(sizeClass);
+            stats_.OnAlloc(sizeClass, size);
         }
         return fromCentral;
     }
@@ -53,7 +53,7 @@ namespace mgkl {
             }
 
             central_.returnRange(head, tail, count, sizeClass);
-            stats_.OnDrain(sizeClass, count);
+            stats_.OnFlush(sizeClass, count);
 
             freeList_[sizeClass] = nullptr;
             freeListSize_[sizeClass] = 0;
