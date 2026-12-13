@@ -31,8 +31,12 @@ option(MEMPOOL_BUILD_TESTS "Build the unit test binary" ON)
 option(MEMPOOL_BUILD_TOOLS "Build the tuning recommender" ON)
 
 if(MEMPOOL_BUILD_TOOLS)
-  add_executable(mempool_recommender tools/Recommender.cpp)
-  target_link_libraries(mempool_recommender PRIVATE ${PROJECT_NAME})
+  # pool_tune is standalone by design: it parses the dump format and must
+  # not include or link anything from src/.
+  add_executable(pool_tune tools/PoolTune.cpp)
+
+  add_executable(workload_demo tools/WorkloadDemo.cpp)
+  target_link_libraries(workload_demo PRIVATE ${PROJECT_NAME})
 endif()
 
 if(MEMPOOL_BUILD_TESTS)

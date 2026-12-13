@@ -46,15 +46,18 @@ namespace mgkl {
                                 (unsigned long long)s.freeBytes,
                                 (unsigned long long)s.metadataBlocks) > 0;
 
+        const SizeClassTable & table = sizeClasses();
         for (size_t i = 0; i < SizeClassTable::kMaxClasses; ++i) {
             if (s.allocs[i] == 0 && s.frees[i] == 0 && s.refills[i] == 0) {
                 continue;
             }
             ok = ok && std::fprintf(f,
-                                     "class %zu allocs=%llu frees=%llu refills=%llu "
+                                     "class %zu size=%u batch=%u ceiling=%u slots=%zu "
+                                     "allocs=%llu frees=%llu refills=%llu "
                                      "fetched=%llu drains=%llu returned=%llu cached=%llu "
                                      "flushes=%llu requested_bytes=%llu cached_peak=%llu\n",
-                                     i,
+                                     i, table.sizes[i], table.batch[i], table.ceiling[i],
+                                     table.slots(i),
                                      (unsigned long long)s.allocs[i],
                                      (unsigned long long)s.frees[i],
                                      (unsigned long long)s.refills[i],
