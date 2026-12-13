@@ -10,7 +10,7 @@ namespace mgkl {
     class ThreadCache {
     public:
         ThreadCache(CentralCache & central, PoolStats & stats)
-            : central_(central), stats_(stats), ringPos_(0) {
+            : central_(central), stats_(stats) {
             freeList_.fill(nullptr);
             freeListSize_.fill(0);
             quarantine_.fill(nullptr);
@@ -48,11 +48,12 @@ namespace mgkl {
 
         PoolStats & stats_;
 
-        // Bounded last-freed window: catches same-thread double frees of
-        // untouched objects in release builds. Alloc clears entries so a
-        // legitimate free/alloc/free cycle never trips it.
+        // Direct-indexed last-freed table: catches same-thread double frees
+        // of untouched objects in release builds in O(1) per operation. A
+        // hash collision between two live window entries replaces the older
+        // one (a missed detection, never a false positive). Alloc clears the
+        // entry, so a legitimate free/alloc/free cycle never trips it.
         static const size_t kQuarantineSize = 32;
         std::array<void *, kQuarantineSize> quarantine_;
-        size_t ringPos_;
     };
 } // namespace mgkl

@@ -15,30 +15,41 @@ namespace mgkl {
         }
     } // namespace
 
+    namespace {
+        // Same 64-bit mix as the benchmark's split-mix: high bits after the
+        // multiply spread the page-aligned low entropy over the 5-bit bucket.
+        size_t quarantineBucket(void * p) {
+            uintptr_t x = reinterpret_cast<uintptr_t>(p) >> 3;
+            x *= 0x9e3779b97f4a7c15ull;
+            return static_cast<size_t>((x >> 59) & 31u);
+        }
+    } // namespace
+
     bool ThreadCache::quarantineClaim(void * p) {
 #if !MEMPOOL_QUARANTINE
         (void)p;
         return false;
 #else
-        for (size_t i = 0; i < kQuarantineSize; ++i) {
-            if (quarantine_[i] == p) {
-                return true;
-            }
+        // Direct-indexed bucket: p's slot is fixed, so claim and drop are
+        // O(1). A colliding different pointer simply replaces the entry and
+        // loses that other detection window; the scan version's exact
+        // 32-wide window costs 32 comparisons per operation.
+        void * & slot = quarantine_[quarantineBucket(p)];
+
+        if (slot == p) {
+            return true;
         }
 
-        quarantine_[ringPos_] = p;
-        ringPos_ = (ringPos_ + 1) % kQuarantineSize;
+        slot = p;
         return false;
 #endif
     }
 
     void ThreadCache::quarantineDrop(void * p) {
 #if MEMPOOL_QUARANTINE
-        for (size_t i = 0; i < kQuarantineSize; ++i) {
-            if (quarantine_[i] == p) {
-                quarantine_[i] = nullptr;
-                return;
-            }
+        void * & slot = quarantine_[quarantineBucket(p)];
+        if (slot == p) {
+            slot = nullptr;
         }
 #else
         (void)p;

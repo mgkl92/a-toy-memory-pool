@@ -196,13 +196,30 @@ namespace {
         g_dfPool->Deallocate(g_dfP);
     }
 
+    // Must mirror the quarantine's bucket function from ThreadCache.cpp:
+    // the interleaved frees need to land in other buckets, or the eviction
+    // of the watched entry is a coin flip and the death test goes flaky.
+    size_t dfBucket(void * p) {
+        uintptr_t x = reinterpret_cast<uintptr_t>(p) >> 3;
+        x *= 0x9e3779b97f4a7c15ull;
+        return static_cast<size_t>((x >> 59) & 31u);
+    }
+
     void dfInterleaved() {
         void * filler[10];
-        for (int i = 0; i < 10; ++i) {
-            filler[i] = g_dfPool->Allocate(64);
+        size_t n = 0;
+
+        while (n < 10) {
+            void * q = g_dfPool->Allocate(64);
+            if (dfBucket(q) == dfBucket(g_dfP)) {
+                g_dfPool->Deallocate(q);
+                continue;
+            }
+            filler[n++] = q;
         }
+
         g_dfPool->Deallocate(g_dfP);
-        for (int i = 0; i < 10; ++i) {
+        for (size_t i = 0; i < n; ++i) {
             g_dfPool->Deallocate(filler[i]);
         }
         g_dfPool->Deallocate(g_dfP);
