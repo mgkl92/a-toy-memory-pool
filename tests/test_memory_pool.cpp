@@ -382,3 +382,40 @@ TEST(alignment_contract_holds_for_every_return) {
         pool.Deallocate(p);
     }
 }
+
+TEST(stats_merge_across_threads) {
+    using namespace mgkl;
+
+    Pool & pool = *(new Pool());
+    const size_t cls = sizeClasses().classOf(64);
+
+    // Touch the pool on the calling thread first so its cache exists.
+    pool.Deallocate(pool.Allocate(64));
+
+    const int kThreads = 3;
+    const int kOps = 100;
+    std::vector<std::thread> ts;
+    for (int k = 0; k < kThreads; ++k) {
+        ts.push_back(std::thread([&pool, kOps] {
+            for (int i = 0; i < kOps; ++i) {
+                pool.Deallocate(pool.Allocate(64));
+            }
+        }));
+    }
+    for (size_t k = 0; k < ts.size(); ++k) {
+        ts[k].join();
+    }
+
+    StatsSnapshot s;
+    pool.SnapshotStats(s);
+    // Pool-level and per-thread counters both reach the merged snapshot.
+    CHECK_EQ(static_cast<long long>(s.allocs[cls]), static_cast<long long>(1 + kThreads * kOps));
+    CHECK_EQ(static_cast<long long>(s.frees[cls]), static_cast<long long>(1 + kThreads * kOps));
+    CHECK(s.refills[cls] >= 1);
+    CHECK(s.spansAcquired >= 1);
+    // Joined threads unregistered; their flushed caches leave no residue,
+    // so cached holds only the main thread's refill batch (31 parked + 1
+    // returned by the deallocate).
+    CHECK_EQ(static_cast<long long>(s.cached[cls]), 32);
+    CHECK_EQ(static_cast<long long>(s.flushes[cls]), static_cast<long long>(kThreads));
+}

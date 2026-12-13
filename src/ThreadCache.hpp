@@ -10,7 +10,7 @@ namespace mgkl {
     class ThreadCache {
     public:
         ThreadCache(CentralCache & central, PoolStats & stats)
-            : central_(central), stats_(stats) {
+            : central_(central), stats_(stats), local_(stats.RegisterThread()) {
             freeList_.fill(nullptr);
             freeListSize_.fill(0);
             quarantine_.fill(nullptr);
@@ -47,6 +47,8 @@ namespace mgkl {
         CentralCache & central_;
 
         PoolStats & stats_;
+
+        ThreadStats * local_;
 
         // Direct-indexed last-freed table: catches same-thread double frees
         // of untouched objects in release builds in O(1) per operation. A

@@ -75,8 +75,8 @@ namespace mgkl {
             --freeListSize_[sizeClass];
             assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
             quarantineDrop(p);
-            stats_.OnAlloc(sizeClass, size);
-            stats_.OnUncached(sizeClass, 1);
+            local_->OnAlloc(sizeClass, size);
+            local_->OnUncached(sizeClass, 1);
             return p;
         }
 
@@ -84,7 +84,7 @@ namespace mgkl {
         if (fromCentral != nullptr) {
             assert(0 == (reinterpret_cast<uintptr_t>(fromCentral) & (ALIGNMENT - 1)));
             quarantineDrop(fromCentral);
-            stats_.OnAlloc(sizeClass, size);
+            local_->OnAlloc(sizeClass, size);
         }
         return fromCentral;
     }
@@ -113,11 +113,16 @@ namespace mgkl {
             }
 
             central_.returnRange(head, tail, count, sizeClass);
-            stats_.OnFlush(sizeClass, count);
+            local_->OnFlush(sizeClass, count);
 
             freeList_[sizeClass] = nullptr;
             freeListSize_[sizeClass] = 0;
         }
+
+        // After the flush: the counters record it, then the thread leaves
+        // the registry. The pool outlives every thread using it (contract),
+        // so stats_ is alive here.
+        stats_.UnregisterThread(local_);
     }
 
     void ThreadCache::deallocate(void * p, size_t size) {
@@ -133,8 +138,8 @@ namespace mgkl {
         *reinterpret_cast<void **>(p) = freeList_[sizeClass];
         freeList_[sizeClass] = p;
         ++freeListSize_[sizeClass];
-        stats_.OnFree(sizeClass);
-        stats_.OnCached(sizeClass, 1);
+        local_->OnFree(sizeClass);
+        local_->OnCached(sizeClass, 1);
 
         if (shouldReturnToCentralCache(sizeClass)) {
             returnToCentralCache(freeList_[sizeClass], sizeClass);
@@ -172,8 +177,8 @@ namespace mgkl {
 
         if (batchNum > 0) {
             freeListSize_[sizeClass] += batchNum - 1;
-            stats_.OnRefill(sizeClass, batchNum);
-            stats_.OnCached(sizeClass, batchNum - 1);
+            local_->OnRefill(sizeClass, batchNum);
+            local_->OnCached(sizeClass, batchNum - 1);
         }
 
         return res;
@@ -219,6 +224,6 @@ namespace mgkl {
         }
 
         central_.returnRange(nextNode, tail, count, sizeClass);
-        stats_.OnDrain(sizeClass, count);
+        local_->OnDrain(sizeClass, count);
     }
 } // namespace mgkl
