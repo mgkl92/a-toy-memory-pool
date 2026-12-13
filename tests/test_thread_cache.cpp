@@ -1,4 +1,4 @@
-#include "test_util.hpp"
+#include <gtest/gtest.h>
 
 #include <array>
 #include <cstddef>
@@ -107,24 +107,24 @@ void CentralCache::deallocateLarge(void *) {
 
 } // namespace mgkl
 
-TEST(thread_cache_failed_refill_keeps_the_count_at_zero) {
+TEST(ThreadCache, thread_cache_failed_refill_keeps_the_count_at_zero) {
     using namespace mgkl;
 
     CentralCache central(g_pages, g_stats);
     ThreadCache cache(central, g_stats);
 
     void * first = cache.allocate(8);
-    CHECK(first == blockAt(0));
+    EXPECT_TRUE(first == blockAt(0));
 
     g_fail_refill = true;
     void * second = cache.allocate(8);
     g_fail_refill = false;
 
-    CHECK(second == nullptr);
-    CHECK_EQ(static_cast<long long>(cache.freeListSize_[0]), 0);
+    EXPECT_TRUE(second == nullptr);
+    EXPECT_EQ(static_cast<long long>(cache.freeListSize_[0]), 0);
 }
 
-TEST(thread_cache_flushes_cached_objects_on_thread_exit) {
+TEST(ThreadCache, thread_cache_flushes_cached_objects_on_thread_exit) {
     using namespace mgkl;
 
     CentralCache central_host(g_pages, g_stats);
@@ -148,13 +148,13 @@ TEST(thread_cache_flushes_cached_objects_on_thread_exit) {
 
     worker.join();
 
-    CHECK_EQ(static_cast<long long>(g_return_count), 8);
-    CHECK_EQ(static_cast<long long>(g_return_actual), 8);
+    EXPECT_EQ(static_cast<long long>(g_return_count), 8);
+    EXPECT_EQ(static_cast<long long>(g_return_actual), 8);
 
     g_refill_batch = 1;
 }
 
-TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
+TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
     using namespace mgkl;
 
     const size_t sizeClass = sizeClasses().classOf(2048);
@@ -172,23 +172,23 @@ TEST(thread_cache_drain_keeps_and_returns_exact_counts) {
 
     for (size_t i = 0; i < n; ++i) {
         blocks[i] = cache.allocate(2048);
-        CHECK(blocks[i] != nullptr);
+        EXPECT_TRUE(blocks[i] != nullptr);
     }
 
     for (size_t i = 0; i < n; ++i) {
         cache.deallocate(blocks[i], 2048);
     }
 
-    CHECK_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), static_cast<long long>(keep));
-    CHECK_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)),
+    EXPECT_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), static_cast<long long>(keep));
+    EXPECT_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)),
              static_cast<long long>(keep));
-    CHECK_EQ(static_cast<long long>(g_return_count), static_cast<long long>(returned));
-    CHECK_EQ(static_cast<long long>(g_return_actual), static_cast<long long>(returned));
+    EXPECT_EQ(static_cast<long long>(g_return_count), static_cast<long long>(returned));
+    EXPECT_EQ(static_cast<long long>(g_return_actual), static_cast<long long>(returned));
 
     g_refill_batch = 1;
 }
 
-TEST(thread_cache_large_class_hoards_only_a_few_objects) {
+TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
     using namespace mgkl;
 
     const size_t sizeClass = sizeClasses().classOf(MAX_BYTES);
@@ -204,17 +204,17 @@ TEST(thread_cache_large_class_hoards_only_a_few_objects) {
 
     for (size_t i = 0; i < n; ++i) {
         blocks[i] = cache.allocate(MAX_BYTES);
-        CHECK(blocks[i] != nullptr);
+        EXPECT_TRUE(blocks[i] != nullptr);
     }
 
     for (size_t i = 0; i < n; ++i) {
         cache.deallocate(blocks[i], MAX_BYTES);
     }
 
-    CHECK_EQ(static_cast<long long>(g_return_count), 2);
-    CHECK_EQ(static_cast<long long>(g_return_actual), 2);
-    CHECK_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), 2);
-    CHECK_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)), 2);
+    EXPECT_EQ(static_cast<long long>(g_return_count), 2);
+    EXPECT_EQ(static_cast<long long>(g_return_actual), 2);
+    EXPECT_EQ(static_cast<long long>(cache.freeListSize_[sizeClass]), 2);
+    EXPECT_EQ(static_cast<long long>(chainLength(cache.freeList_[sizeClass], 100)), 2);
 
     g_refill_batch = 1;
 }

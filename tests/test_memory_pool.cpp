@@ -1,4 +1,4 @@
-#include "test_util.hpp"
+#include <gtest/gtest.h>
 
 #include "MemoryPool.hpp"
 #include "Pool.hpp"
@@ -7,18 +7,18 @@
 #include <cstdint>
 #include <cstring>
 #include <thread>
-#include <sys/resource.h>
-#include <sys/wait.h>
 #include <unistd.h>
+#include <sys/wait.h>
+#include <sys/resource.h>
 
-TEST(memory_pool_round_trip_across_sizes) {
+TEST(MemoryPool, memory_pool_round_trip_across_sizes) {
     using namespace mgkl;
 
     const size_t sizes[] = {1, 8, 100, 1000, 4096, 100000, 300000, 1024 * 1024};
 
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
         void * p = MemoryPool::Allocate(sizes[i]);
-        CHECK(p != nullptr);
+        EXPECT_TRUE(p != nullptr);
         if (p != nullptr) {
             std::memset(p, 0xAB, sizes[i]);
         }
@@ -26,19 +26,19 @@ TEST(memory_pool_round_trip_across_sizes) {
     }
 }
 
-TEST(memory_pool_reuses_the_same_slot) {
+TEST(MemoryPool, memory_pool_reuses_the_same_slot) {
     using namespace mgkl;
 
     void * p = MemoryPool::Allocate(100);
-    CHECK(p != nullptr);
+    EXPECT_TRUE(p != nullptr);
     MemoryPool::Deallocate(p);
 
     void * q = MemoryPool::Allocate(100);
-    CHECK(q == p);
+    EXPECT_TRUE(q == p);
     MemoryPool::Deallocate(q);
 }
 
-TEST(memory_pool_accepts_cross_thread_deallocation) {
+TEST(MemoryPool, memory_pool_accepts_cross_thread_deallocation) {
     using namespace mgkl;
 
     PageCache & pages = DefaultPool().pages();
@@ -54,7 +54,7 @@ TEST(memory_pool_accepts_cross_thread_deallocation) {
 
     for (size_t i = 0; i < count; ++i) {
         objects[i] = MemoryPool::Allocate(8);
-        CHECK(objects[i] != nullptr);
+        EXPECT_TRUE(objects[i] != nullptr);
     }
 
     std::thread frees([&objects, count] {
@@ -68,10 +68,10 @@ TEST(memory_pool_accepts_cross_thread_deallocation) {
     // thread runs the exit flush, which drains them through the central
     // cache until every slot of the span is accounted for. One class-8
     // span is 8 pages.
-    CHECK(pages.freeBytes() >= before + 8 * PAGE_SIZE);
+    EXPECT_TRUE(pages.freeBytes() >= before + 8 * PAGE_SIZE);
 }
 
-TEST(pool_instances_are_independent) {
+TEST(MemoryPool, pool_instances_are_independent) {
     using namespace mgkl;
 
     // Pools that have served thread-local caches must not be destroyed
@@ -80,22 +80,25 @@ TEST(pool_instances_are_independent) {
     Pool & b = *(new Pool());
 
     void * p = a.Allocate(1024 * 1024);
-    CHECK(p != nullptr);
+    EXPECT_TRUE(p != nullptr);
     a.Deallocate(p);
 
-    CHECK(a.pages().freeBytes() >= 1024 * 1024);
-    CHECK_EQ(static_cast<long long>(b.pages().freeBytes()), 0);
+    EXPECT_TRUE(a.pages().freeBytes() >= 1024 * 1024);
+    EXPECT_EQ(static_cast<long long>(b.pages().freeBytes()), 0);
 
     void * q = b.Allocate(64);
-    CHECK(q != nullptr);
+    EXPECT_TRUE(q != nullptr);
     b.Deallocate(q);
 
     a.ReleaseFreeSpans(0);
-    CHECK_EQ(static_cast<long long>(a.pages().freeBytes()), 0);
+    EXPECT_EQ(static_cast<long long>(a.pages().freeBytes()), 0);
 }
 
-TEST(stats_snapshot_tracks_activity_exactly) {
+TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
     using namespace mgkl;
+#if !MEMPOOL_STATS
+    GTEST_SKIP() << "instrumentation compiled out";
+#else
 
     Pool & pool = *(new Pool());
     StatsSnapshot s;
@@ -104,18 +107,18 @@ TEST(stats_snapshot_tracks_activity_exactly) {
     // of 32 and the cache never drains afterwards (32 <= ceiling).
     for (int i = 0; i < 40; ++i) {
         void * p = pool.Allocate(64);
-        CHECK(p != nullptr);
+        EXPECT_TRUE(p != nullptr);
         pool.Deallocate(p);
     }
 
     const size_t cls64 = sizeClasses().classOf(64);
     pool.SnapshotStats(s);
-    CHECK_EQ(static_cast<long long>(s.allocs[cls64]), 40);
-    CHECK_EQ(static_cast<long long>(s.frees[cls64]), 40);
-    CHECK_EQ(static_cast<long long>(s.refills[cls64]), 1);
-    CHECK_EQ(static_cast<long long>(s.fetched[cls64]), 32);
-    CHECK_EQ(static_cast<long long>(s.drains[cls64]), 0);
-    CHECK_EQ(static_cast<long long>(s.cached[cls64]), 32);
+    EXPECT_EQ(static_cast<long long>(s.allocs[cls64]), 40);
+    EXPECT_EQ(static_cast<long long>(s.frees[cls64]), 40);
+    EXPECT_EQ(static_cast<long long>(s.refills[cls64]), 1);
+    EXPECT_EQ(static_cast<long long>(s.fetched[cls64]), 32);
+    EXPECT_EQ(static_cast<long long>(s.drains[cls64]), 0);
+    EXPECT_EQ(static_cast<long long>(s.cached[cls64]), 32);
 
     // MAX_BYTES class: ceiling is 2, every span holds one object. Three
     // allocs refill three spans; the third free crosses the ceiling, so one
@@ -129,37 +132,39 @@ TEST(stats_snapshot_tracks_activity_exactly) {
     pool.Deallocate(c);
 
     pool.SnapshotStats(s);
-    CHECK_EQ(static_cast<long long>(s.refills[clsMax]), 3);
-    CHECK_EQ(static_cast<long long>(s.fetched[clsMax]), 3);
-    CHECK_EQ(static_cast<long long>(s.drains[clsMax]), 1);
-    CHECK_EQ(static_cast<long long>(s.returned[clsMax]), 2);
-    CHECK_EQ(static_cast<long long>(s.cached[clsMax]), 1);
+    EXPECT_EQ(static_cast<long long>(s.refills[clsMax]), 3);
+    EXPECT_EQ(static_cast<long long>(s.fetched[clsMax]), 3);
+    EXPECT_EQ(static_cast<long long>(s.drains[clsMax]), 1);
+    EXPECT_EQ(static_cast<long long>(s.returned[clsMax]), 2);
+    EXPECT_EQ(static_cast<long long>(s.cached[clsMax]), 1);
 
     // One large object: counted as large, its span released on free.
     void * big = pool.Allocate(1024 * 1024);
     pool.Deallocate(big);
 
     pool.SnapshotStats(s);
-    CHECK_EQ(static_cast<long long>(s.largeAllocs), 1);
-    CHECK_EQ(static_cast<long long>(s.largeFrees), 1);
-    CHECK_EQ(static_cast<long long>(s.spansAcquired), 5);
-    CHECK_EQ(static_cast<long long>(s.spansReleased), 3);
-    CHECK_EQ(static_cast<long long>(s.mmaps), 5);
+    EXPECT_EQ(static_cast<long long>(s.largeAllocs), 1);
+    EXPECT_EQ(static_cast<long long>(s.largeFrees), 1);
+    EXPECT_EQ(static_cast<long long>(s.spansAcquired), 5);
+    EXPECT_EQ(static_cast<long long>(s.spansReleased), 3);
+    EXPECT_EQ(static_cast<long long>(s.mmaps), 5);
 
     const size_t expectedFree = 2 * MAX_BYTES + 1024 * 1024;
-    CHECK_EQ(static_cast<long long>(s.freeBytes), static_cast<long long>(expectedFree));
+    EXPECT_EQ(static_cast<long long>(s.freeBytes), static_cast<long long>(expectedFree));
 
     pool.ReleaseFreeSpans(0);
     pool.SnapshotStats(s);
     // Adjacent released spans may coalesce, so only the byte total (and the
     // full drain) is deterministic; the mmap count could shrink.
-    CHECK(s.unmmaps >= 1);
-    CHECK_EQ(static_cast<long long>(s.unmappedBytes), static_cast<long long>(expectedFree));
-    CHECK_EQ(static_cast<long long>(s.freeBytes), 0);
-    CHECK(s.metadataBlocks >= 1);
+    EXPECT_TRUE(s.unmmaps >= 1);
+    EXPECT_EQ(static_cast<long long>(s.unmappedBytes), static_cast<long long>(expectedFree));
+    EXPECT_EQ(static_cast<long long>(s.freeBytes), 0);
+    EXPECT_TRUE(s.metadataBlocks >= 1);
+#endif
 }
 
-TEST(memory_pool_release_returns_free_pages) {
+
+TEST(MemoryPool, memory_pool_release_returns_free_pages) {
     using namespace mgkl;
 
     PageCache & pages = DefaultPool().pages();
@@ -168,147 +173,170 @@ TEST(memory_pool_release_returns_free_pages) {
     MemoryPool::Deallocate(p);
 
     MemoryPool::ReleaseFreeMemory();
-    CHECK_EQ(static_cast<long long>(pages.freeBytes()), 0);
+    EXPECT_EQ(static_cast<long long>(pages.freeBytes()), 0);
 
     void * q = MemoryPool::Allocate(1024 * 1024);
-    CHECK(q != nullptr);
+    EXPECT_TRUE(q != nullptr);
     MemoryPool::Deallocate(q);
 }
 
-#if MEMPOOL_QUARANTINE
 namespace {
-    mgkl::Pool * g_dfPool = nullptr;
-    void * g_dfP = nullptr;
-
-    bool childAborts(void (*fn)()) {
-        pid_t kid = fork();
-        if (kid == 0) {
-            fn();
-            _exit(0);
-        }
-        int status = 0;
-        waitpid(kid, &status, 0);
-        return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
-    }
-
-    void dfImmediate() {
-        g_dfPool->Deallocate(g_dfP);
-        g_dfPool->Deallocate(g_dfP);
-    }
-
-    // Must mirror the quarantine's bucket function from ThreadCache.cpp:
-    // the interleaved frees need to land in other buckets, or the eviction
-    // of the watched entry is a coin flip and the death test goes flaky.
+    // Mirrors the quarantine bucket function in ThreadCache.cpp: interleaved
+    // double-free frees must land in other buckets or eviction of the watched
+    // entry makes the death test a coin flip.
     size_t dfBucket(void * p) {
         uintptr_t x = reinterpret_cast<uintptr_t>(p) >> 3;
         x *= 0x9e3779b97f4a7c15ull;
         return static_cast<size_t>((x >> 59) & 31u);
     }
 
-    void dfInterleaved() {
+    // Each body allocates a fresh pool IN THE DEATH-TEST CHILD so it starts
+    // from a clean copy-on-write image; a double free must abort the child.
+    void doubleFreeImmediate() {
+        mgkl::Pool * pool = new mgkl::Pool();
+        void * p = pool->Allocate(64);
+        pool->Deallocate(p);
+        pool->Deallocate(p);
+        std::exit(1);  // must not reach: the second Deallocate must abort
+    }
+
+    void doubleFreeInterleaved() {
+        mgkl::Pool * pool = new mgkl::Pool();
+        void * target = pool->Allocate(64);
         void * filler[10];
         size_t n = 0;
-
         while (n < 10) {
-            void * q = g_dfPool->Allocate(64);
-            if (dfBucket(q) == dfBucket(g_dfP)) {
-                g_dfPool->Deallocate(q);
+            void * q = pool->Allocate(64);
+            if (dfBucket(q) == dfBucket(target)) {
+                pool->Deallocate(q);
                 continue;
             }
             filler[n++] = q;
         }
-
-        g_dfPool->Deallocate(g_dfP);
+        pool->Deallocate(target);
         for (size_t i = 0; i < n; ++i) {
-            g_dfPool->Deallocate(filler[i]);
+            pool->Deallocate(filler[i]);
         }
-        g_dfPool->Deallocate(g_dfP);
+        pool->Deallocate(target);
+        std::exit(1);
     }
 
-    // free, reallocate (LIFO returns the very slot), free again: the second
-    // free is legitimate and must not be mistaken for a double free.
-    void dfLegitReuse() {
-        g_dfPool->Deallocate(g_dfP);
-        void * again = g_dfPool->Allocate(64);
-        g_dfPool->Deallocate(again);
+    void legitReuse() {
+        mgkl::Pool * pool = new mgkl::Pool();
+        void * p = pool->Allocate(64);
+        pool->Deallocate(p);
+        pool->Deallocate(pool->Allocate(64));  // LIFO returns the same slot
+        std::exit(0);
     }
 
-    void dfLargeTwice() {
-        g_dfPool->Deallocate(g_dfP);
-        g_dfPool->Deallocate(g_dfP);
+    void doubleFreeLarge() {
+        mgkl::Pool * pool = new mgkl::Pool();
+        void * p = pool->Allocate(1024 * 1024);
+        pool->Deallocate(p);
+        pool->Deallocate(p);
+        std::exit(1);
     }
 
-    void dfLargeLegit() {
-        g_dfPool->Deallocate(g_dfP);
-        void * again = g_dfPool->Allocate(1024 * 1024);
-        g_dfPool->Deallocate(again);
+    void legitReuseLarge() {
+        mgkl::Pool * pool = new mgkl::Pool();
+        void * p = pool->Allocate(1024 * 1024);
+        pool->Deallocate(p);
+        pool->Deallocate(pool->Allocate(1024 * 1024));
+        std::exit(0);
     }
 } // namespace
 
-TEST(quarantine_aborts_on_double_free) {
-    using namespace mgkl;
-    g_dfPool = new Pool();
-    g_dfP = g_dfPool->Allocate(64);
-    CHECK(g_dfP != nullptr);
-    CHECK(childAborts(dfImmediate));
-}
-
-TEST(quarantine_aborts_on_interleaved_double_free) {
-    using namespace mgkl;
-    g_dfPool = new Pool();
-    g_dfP = g_dfPool->Allocate(64);
-    CHECK(childAborts(dfInterleaved));
-}
-
-TEST(quarantine_allows_free_after_reallocation) {
-    using namespace mgkl;
-    g_dfPool = new Pool();
-    g_dfP = g_dfPool->Allocate(64);
-    CHECK(!childAborts(dfLegitReuse));
-}
-
-TEST(quarantine_covers_large_objects) {
-    using namespace mgkl;
-    g_dfPool = new Pool();
-    g_dfP = g_dfPool->Allocate(1024 * 1024);
-    CHECK(g_dfP != nullptr);
-    CHECK(childAborts(dfLargeTwice));
-
-    g_dfPool = new Pool();
-    g_dfP = g_dfPool->Allocate(1024 * 1024);
-    g_dfPool->Deallocate(g_dfP);
-    g_dfP = g_dfPool->Allocate(1024 * 1024);
-    CHECK(!childAborts(dfLargeLegit));
-}
+TEST(MemoryPool, quarantine_aborts_on_double_free) {
+#if !MEMPOOL_QUARANTINE
+    GTEST_SKIP() << "quarantine compiled out";
+#else
+    EXPECT_EXIT(doubleFreeImmediate(), ::testing::KilledBySignal(SIGABRT), "double free");
 #endif
+}
+
+TEST(MemoryPool, quarantine_aborts_on_interleaved_double_free) {
+#if !MEMPOOL_QUARANTINE
+    GTEST_SKIP() << "quarantine compiled out";
+#else
+    EXPECT_EXIT(doubleFreeInterleaved(), ::testing::KilledBySignal(SIGABRT), "double free");
+#endif
+}
+
+TEST(MemoryPool, quarantine_allows_free_after_reallocation) {
+#if !MEMPOOL_QUARANTINE
+    GTEST_SKIP() << "quarantine compiled out";
+#else
+    EXPECT_EXIT(legitReuse(), ::testing::ExitedWithCode(0), "");
+#endif
+}
+
+TEST(MemoryPool, quarantine_covers_large_objects) {
+#if !MEMPOOL_QUARANTINE
+    GTEST_SKIP() << "quarantine compiled out";
+#else
+    EXPECT_EXIT(doubleFreeLarge(), ::testing::KilledBySignal(SIGABRT), "double free");
+    EXPECT_EXIT(legitReuseLarge(), ::testing::ExitedWithCode(0), "");
+#endif
+}
 
 namespace {
-    mgkl::Pool * g_oomPool = nullptr;
+    long readVmSizeKiB() {
+        std::FILE * f = std::fopen("/proc/self/status", "r");
+        if (f == nullptr) {
+            return 0;
+        }
+        char line[256];
+        long kib = 0;
+        while (std::fgets(line, sizeof(line), f) != nullptr) {
+            if (std::strncmp(line, "VmSize:", 7) == 0) {
+                kib = std::atol(line + 7);
+                break;
+            }
+        }
+        std::fclose(f);
+        return kib;
+    }
 
-    // Runs in a child whose address-space rlimit is smaller than the loop's
-    // demand: Allocate must report failure as nullptr, and the frees after it
-    // must not corrupt or abort. With sanitizers the inherited shadow map
-    // makes every new mapping fail immediately, which is the same path.
-    void oomChild() {
+    // Runs in a manually forked child (see the test below for why not a gtest
+    // death test): the address space is capped a margin above current usage,
+    // Allocate must report failure as nullptr, and the frees after it must not
+    // corrupt or abort.
+    void oomBody() {
+        // Create and warm the pool BEFORE lowering the limit. Under a
+        // sanitizer the very first tracked allocation can make the runtime
+        // grow its own bookkeeping vectors; doing that after RLIMIT_AS is
+        // clamped makes AddressSanitizer itself die with "out of memory",
+        // which is the test failing for the wrong reason.
+        mgkl::Pool * pool = new mgkl::Pool();
+        for (int i = 0; i < 8; ++i) {
+            pool->Deallocate(pool->Allocate(64));
+        }
+
+        // Cap a fixed margin above CURRENT usage, not an absolute number:
+        // sanitizer shadow is already huge, so a hardcoded 192 MiB denies
+        // even the runtime its own metadata. Measuring VmSize keeps the
+        // headroom allocator-agnostic; the 4 MiB loop below exhausts it under
+        // every configuration.
+        const long margin = 400L * 1024L;  // KiB
+        const long current = readVmSizeKiB();
         struct rlimit rl;
-        rl.rlim_cur = 192u * 1024u * 1024u;
+        rl.rlim_cur = static_cast<rlim_t>((current + margin) * 1024L);
         rl.rlim_max = rl.rlim_cur;
-
         if (setrlimit(RLIMIT_AS, &rl) != 0) {
             _exit(2);
         }
 
-        void * kept[64];
+        void * kept[80];
         size_t n = 0;
         bool sawNull = false;
 
         for (int i = 0; i < 4096; ++i) {
-            void * p = g_oomPool->Allocate(4 * 1024 * 1024);
+            void * p = pool->Allocate(4 * 1024 * 1024);
             if (p == nullptr) {
                 sawNull = true;
                 break;
             }
-            if (n < 64) {
+            if (n < 80) {
                 kept[n++] = p;
             }
         }
@@ -318,43 +346,46 @@ namespace {
         }
 
         for (size_t i = 0; i < n; ++i) {
-            g_oomPool->Deallocate(kept[i]);
+            pool->Deallocate(kept[i]);
         }
 
-        // Small request after exhaustion: still either a pointer or nullptr,
-        // never a crash.
-        g_oomPool->Deallocate(g_oomPool->Allocate(64));
-        g_oomPool->Deallocate(nullptr);
+        // Post-exhaustion small request and the free(NULL) path: a pointer or
+        // nullptr, never a crash. _exit avoids atexit-time allocation.
+        pool->Deallocate(pool->Allocate(64));
+        pool->Deallocate(nullptr);
         _exit(0);
     }
 } // namespace
 
-TEST(exhaustion_returns_nullptr_without_aborting) {
-    using namespace mgkl;
-    g_oomPool = new Pool();
-
+TEST(MemoryPool, exhaustion_returns_nullptr_without_aborting) {
+    // Manual fork (not EXPECT_EXIT): gtest death-test children are fragile
+    // when the child also lowers RLIMIT_AS under a sanitizer - the runtime
+    // OOMs during gtest's own post-fork setup. Forking directly and running
+    // oomBody() (which _exits) avoids that entirely and is stable across
+    // Debug, Release, ASan and TSan.
     const pid_t kid = fork();
     if (kid == 0) {
-        oomChild();
+        oomBody();
+        _exit(4);  // unreachable: oomBody never returns
     }
-    CHECK(kid > 0);
+    ASSERT_TRUE(kid > 0);
 
     int status = 0;
-    waitpid(kid, &status, 0);
-    CHECK(WIFEXITED(status));
-    CHECK_EQ(WEXITSTATUS(status), 0);
+    ASSERT_EQ(waitpid(kid, &status, 0), kid);
+    ASSERT_TRUE(WIFEXITED(status));
+    EXPECT_EQ(WEXITSTATUS(status), 0);  // 0 = found nullptr, freed, survived
 }
 
-TEST(alignment_contract_holds_for_every_return) {
+TEST(MemoryPool, alignment_contract_holds_for_every_return) {
     using namespace mgkl;
 
     // Foundation: the ladder must only contain ALIGNMENT multiples, and
     // PAGE_SIZE itself must be a multiple, or slot addressing breaks below.
     const SizeClassTable & table = sizeClasses();
     for (size_t c = 0; c < table.count; ++c) {
-        CHECK_EQ(table.sizes[c] % ALIGNMENT, size_t(0));
+        EXPECT_EQ(table.sizes[c] % ALIGNMENT, size_t(0));
     }
-    CHECK_EQ(PAGE_SIZE % ALIGNMENT, size_t(0));
+    EXPECT_EQ(PAGE_SIZE % ALIGNMENT, size_t(0));
 
     Pool & pool = *(new Pool());
 
@@ -366,8 +397,8 @@ TEST(alignment_contract_holds_for_every_return) {
     void * first[sizeof(probes) / sizeof(probes[0])];
     for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
         first[i] = pool.Allocate(probes[i]);
-        CHECK(first[i] != nullptr);
-        CHECK_EQ(reinterpret_cast<uintptr_t>(first[i]) & (ALIGNMENT - 1), uintptr_t(0));
+        EXPECT_TRUE(first[i] != nullptr);
+        EXPECT_EQ(reinterpret_cast<uintptr_t>(first[i]) & (ALIGNMENT - 1), uintptr_t(0));
     }
 
     // Freed-then-reallocated: pointers now come off intrusive free lists,
@@ -377,14 +408,17 @@ TEST(alignment_contract_holds_for_every_return) {
     }
     for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
         void * p = pool.Allocate(probes[i]);
-        CHECK(p != nullptr);
-        CHECK_EQ(reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1), uintptr_t(0));
+        EXPECT_TRUE(p != nullptr);
+        EXPECT_EQ(reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1), uintptr_t(0));
         pool.Deallocate(p);
     }
 }
 
-TEST(stats_merge_across_threads) {
+TEST(MemoryPool, stats_merge_across_threads) {
     using namespace mgkl;
+#if !MEMPOOL_STATS
+    GTEST_SKIP() << "instrumentation compiled out";
+#else
 
     Pool & pool = *(new Pool());
     const size_t cls = sizeClasses().classOf(64);
@@ -409,32 +443,37 @@ TEST(stats_merge_across_threads) {
     StatsSnapshot s;
     pool.SnapshotStats(s);
     // Pool-level and per-thread counters both reach the merged snapshot.
-    CHECK_EQ(static_cast<long long>(s.allocs[cls]), static_cast<long long>(1 + kThreads * kOps));
-    CHECK_EQ(static_cast<long long>(s.frees[cls]), static_cast<long long>(1 + kThreads * kOps));
-    CHECK(s.refills[cls] >= 1);
-    CHECK(s.spansAcquired >= 1);
+    EXPECT_EQ(static_cast<long long>(s.allocs[cls]), static_cast<long long>(1 + kThreads * kOps));
+    EXPECT_EQ(static_cast<long long>(s.frees[cls]), static_cast<long long>(1 + kThreads * kOps));
+    EXPECT_TRUE(s.refills[cls] >= 1);
+    EXPECT_TRUE(s.spansAcquired >= 1);
     // Joined threads unregistered; their flushed caches leave no residue,
     // so cached holds only the main thread's refill batch (31 parked + 1
     // returned by the deallocate).
-    CHECK_EQ(static_cast<long long>(s.cached[cls]), 32);
-    CHECK_EQ(static_cast<long long>(s.flushes[cls]), static_cast<long long>(kThreads));
+    EXPECT_EQ(static_cast<long long>(s.cached[cls]), 32);
+    EXPECT_EQ(static_cast<long long>(s.flushes[cls]), static_cast<long long>(kThreads));
+#endif
 }
 
-TEST(dump_stats_writes_parseable_file) {
+
+TEST(MemoryPool, dump_stats_writes_parseable_file) {
     using namespace mgkl;
+#if !MEMPOOL_STATS
+    GTEST_SKIP() << "instrumentation compiled out";
+#else
 
     void * p = MemoryPool::Allocate(64);
     MemoryPool::Deallocate(p);
 
     const char * path = "mempool-dump-test.txt";
-    CHECK(MemoryPool::DumpStats(path));
+    EXPECT_TRUE(MemoryPool::DumpStats(path));
 
     std::FILE * f = std::fopen(path, "r");
-    CHECK(f != nullptr);
+    EXPECT_TRUE(f != nullptr);
 
     char line[512];
-    CHECK(std::fgets(line, sizeof(line), f) != nullptr);
-    CHECK(std::strcmp(line, "mgkl-pool-stats 2\n") == 0);
+    EXPECT_TRUE(std::fgets(line, sizeof(line), f) != nullptr);
+    EXPECT_TRUE(std::strcmp(line, "mgkl-pool-stats 2\n") == 0);
 
     bool sawClass = false;
     bool sawLarge = false;
@@ -442,15 +481,17 @@ TEST(dump_stats_writes_parseable_file) {
         if (std::strncmp(line, "class ", 6) == 0) {
             sawClass = true;
             // The header line names every metric it writes: spot-check keys.
-            CHECK(std::strstr(line, "allocs=") != nullptr);
-            CHECK(std::strstr(line, "cached_peak=") != nullptr);
+            EXPECT_TRUE(std::strstr(line, "allocs=") != nullptr);
+            EXPECT_TRUE(std::strstr(line, "cached_peak=") != nullptr);
         }
         if (std::strncmp(line, "large ", 6) == 0) {
             sawLarge = true;
         }
     }
     std::fclose(f);
-    CHECK(sawClass);
-    CHECK(sawLarge);
+    EXPECT_TRUE(sawClass);
+    EXPECT_TRUE(sawLarge);
     std::remove(path);
+#endif
 }
+

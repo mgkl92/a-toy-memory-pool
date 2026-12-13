@@ -1,30 +1,30 @@
-#include "test_util.hpp"
+#include <gtest/gtest.h>
 
 #include "MetadataSlab.hpp"
 #include "PageCache.hpp"
 
-TEST(metadata_slab_reuses_released_records) {
+TEST(PageCache, metadata_slab_reuses_released_records) {
     using namespace mgkl;
 
     MetadataSlab slab(64);
 
     void * a = slab.acquire();
     void * b = slab.acquire();
-    CHECK(a != nullptr);
-    CHECK(b != nullptr);
-    CHECK(a != b);
+    EXPECT_TRUE(a != nullptr);
+    EXPECT_TRUE(b != nullptr);
+    EXPECT_TRUE(a != b);
 
     slab.release(b);
     void * c = slab.acquire();
-    CHECK(c == b);
+    EXPECT_TRUE(c == b);
 
     void * d = slab.acquire();
-    CHECK(d != nullptr);
-    CHECK(d != a && d != b);
-    CHECK_EQ(static_cast<long long>(slab.blocks()), 1);
+    EXPECT_TRUE(d != nullptr);
+    EXPECT_TRUE(d != a && d != b);
+    EXPECT_EQ(static_cast<long long>(slab.blocks()), 1);
 }
 
-TEST(page_cache_span_records_survive_release_cycles) {
+TEST(PageCache, page_cache_span_records_survive_release_cycles) {
     using namespace mgkl;
 
     PageMap map;
@@ -33,7 +33,7 @@ TEST(page_cache_span_records_survive_release_cycles) {
 
     for (int round = 0; round < 3; ++round) {
         Span * span = cache.allocateSpan(4);
-        CHECK(span != nullptr);
+        EXPECT_TRUE(span != nullptr);
         if (span == nullptr) {
             return;
         }
@@ -42,7 +42,7 @@ TEST(page_cache_span_records_survive_release_cycles) {
     }
 }
 
-TEST(page_cache_release_drops_cached_free_pages) {
+TEST(PageCache, page_cache_release_drops_cached_free_pages) {
     using namespace mgkl;
 
     PageMap map;
@@ -50,16 +50,16 @@ TEST(page_cache_release_drops_cached_free_pages) {
     PageCache cache(map, stats);
 
     Span * span = cache.allocateSpan(8);
-    CHECK(span != nullptr);
+    EXPECT_TRUE(span != nullptr);
 
     cache.deallocateSpan(span);
-    CHECK(cache.freeBytes() >= 8 * PAGE_SIZE);
+    EXPECT_TRUE(cache.freeBytes() >= 8 * PAGE_SIZE);
 
     cache.releaseFreeSpans(0);
-    CHECK_EQ(static_cast<long long>(cache.freeBytes()), 0);
+    EXPECT_EQ(static_cast<long long>(cache.freeBytes()), 0);
 }
 
-TEST(page_cache_split_registers_remainder) {
+TEST(PageCache, page_cache_split_registers_remainder) {
     using namespace mgkl;
 
     PageMap map;
@@ -67,7 +67,7 @@ TEST(page_cache_split_registers_remainder) {
     PageCache cache(map, stats);
 
     Span * whole = cache.allocateSpan(8);
-    CHECK(whole != nullptr);
+    EXPECT_TRUE(whole != nullptr);
     if (whole == nullptr) {
         return;
     }
@@ -76,12 +76,12 @@ TEST(page_cache_split_registers_remainder) {
     cache.deallocateSpan(whole);
 
     Span * head = cache.allocateSpan(3);
-    CHECK(head->base == wholeBase);
+    EXPECT_TRUE(head->base == wholeBase);
 
     cache.deallocateSpan(head);
 
     Span * merged = cache.allocateSpan(8);
-    CHECK(merged->base == wholeBase);
+    EXPECT_TRUE(merged->base == wholeBase);
 
     if (merged != nullptr) {
         cache.deallocateSpan(merged);

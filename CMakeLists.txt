@@ -51,15 +51,25 @@ endif()
 
 if(MEMPOOL_BUILD_TESTS)
   enable_testing()
+
+  # googletest v1.12.0 is the last release that builds under C++11.
+  include(FetchContent)
+  FetchContent_Declare(googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG v1.12.0
+    GIT_SHALLOW TRUE)
+  set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+  set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+  FetchContent_MakeAvailable(googletest)
+  include(GoogleTest)
+
   add_executable(mempool_tests
-    tests/test_main.cpp
     tests/test_page_cache.cpp
   )
-  target_link_libraries(mempool_tests PRIVATE ${PROJECT_NAME})
-  add_test(NAME mempool_tests COMMAND mempool_tests)
+  target_link_libraries(mempool_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
+  gtest_discover_tests(mempool_tests)
 
   add_executable(thread_cache_tests
-    tests/test_main.cpp
     tests/test_thread_cache.cpp
     src/ThreadCache.cpp
     src/MetadataSlab.cpp
@@ -67,22 +77,20 @@ if(MEMPOOL_BUILD_TESTS)
     src/SizeClassTable.cpp
     ${MEMPOOL_LADDER_SRC}
   )
-  target_link_libraries(thread_cache_tests PRIVATE Threads::Threads)
-  add_test(NAME thread_cache_tests COMMAND thread_cache_tests)
+  target_link_libraries(thread_cache_tests PRIVATE gtest gtest_main Threads::Threads)
+  gtest_discover_tests(thread_cache_tests)
 
   add_executable(central_cache_tests
-    tests/test_main.cpp
     tests/test_central_cache.cpp
   )
-  target_link_libraries(central_cache_tests PRIVATE ${PROJECT_NAME})
-  add_test(NAME central_cache_tests COMMAND central_cache_tests)
+  target_link_libraries(central_cache_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
+  gtest_discover_tests(central_cache_tests)
 
   add_executable(pool_tests
-    tests/test_main.cpp
     tests/test_memory_pool.cpp
   )
-  target_link_libraries(pool_tests PRIVATE ${PROJECT_NAME})
-  add_test(NAME pool_tests COMMAND pool_tests)
+  target_link_libraries(pool_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
+  gtest_discover_tests(pool_tests)
 endif()
 
 option(MEMPOOL_BUILD_BENCH "Build the allocator benchmark" OFF)
