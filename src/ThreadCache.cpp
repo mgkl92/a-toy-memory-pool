@@ -3,83 +3,15 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
-#include "CentralCache.hpp"
-#include "SizeClassTable.hpp"
 #include <cstddef>
 
 namespace mgkl {
-    namespace {
-        void reportDoubleFree(void * p) {
-            std::fprintf(stderr, "mgkl: double free of %p\n", p);
-            std::abort();
-        }
-    } // namespace
-
-    namespace {
-        // Same 64-bit mix as the benchmark's split-mix: high bits after the
-        // multiply spread the page-aligned low entropy over the 5-bit bucket.
-        size_t quarantineBucket(void * p) {
-            uintptr_t x = reinterpret_cast<uintptr_t>(p) >> 3;
-            x *= 0x9e3779b97f4a7c15ull;
-            return static_cast<size_t>((x >> 59) & 31u);
-        }
-    } // namespace
-
-    bool ThreadCache::quarantineClaim(void * p) {
-#if !MEMPOOL_QUARANTINE
-        (void)p;
-        return false;
-#else
-        // Direct-indexed bucket: p's slot is fixed, so claim and drop are
-        // O(1). A colliding different pointer simply replaces the entry and
-        // loses that other detection window; the scan version's exact
-        // 32-wide window costs 32 comparisons per operation.
-        void * & slot = quarantine_[quarantineBucket(p)];
-
-        if (slot == p) {
-            return true;
-        }
-
-        slot = p;
-        return false;
-#endif
+    void ThreadCache::abortDoubleFree(void * p) {
+        std::fprintf(stderr, "mgkl: double free of %p\n", p);
+        std::abort();
     }
 
-    void ThreadCache::quarantineDrop(void * p) {
-#if MEMPOOL_QUARANTINE
-        void * & slot = quarantine_[quarantineBucket(p)];
-        if (slot == p) {
-            slot = nullptr;
-        }
-#else
-        (void)p;
-#endif
-    }
-
-    void * ThreadCache::allocate(size_t size) {
-        if (size == 0) {
-            size = ALIGNMENT;
-        }
-
-        const size_t sizeClass = sizeClasses().classOf(size);
-        if (sizeClass == SizeClassTable::kNoClass) {
-            void * big = central_.allocateLarge(size);
-            assert(big == nullptr ||
-                   0 == (reinterpret_cast<uintptr_t>(big) & (ALIGNMENT - 1)));
-            quarantineDrop(big);
-            return big;
-        }
-
-        if (void * p = freeList_[sizeClass]) {
-            freeList_[sizeClass] = *reinterpret_cast<void **>(p);
-            --freeListSize_[sizeClass];
-            assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
-            quarantineDrop(p);
-            local_->OnAlloc(sizeClass, size);
-            local_->OnUncached(sizeClass, 1);
-            return p;
-        }
-
+    void * ThreadCache::allocateSlow(size_t sizeClass, size_t size) {
         void * fromCentral = fetchFromCentralCache(sizeClass);
         if (fromCentral != nullptr) {
             assert(0 == (reinterpret_cast<uintptr_t>(fromCentral) & (ALIGNMENT - 1)));
@@ -125,37 +57,8 @@ namespace mgkl {
         stats_.UnregisterThread(local_);
     }
 
-    void ThreadCache::deallocate(void * p, size_t size) {
-        if (quarantineClaim(p)) {
-            reportDoubleFree(p);
-        }
-        const size_t sizeClass = sizeClasses().classOf(size);
-        if (sizeClass == SizeClassTable::kNoClass) {
-            central_.deallocateLarge(p);
-            return;
-        }
-
-        *reinterpret_cast<void **>(p) = freeList_[sizeClass];
-        freeList_[sizeClass] = p;
-        ++freeListSize_[sizeClass];
-        local_->OnFree(sizeClass);
-        local_->OnCached(sizeClass, 1);
-
-        if (shouldReturnToCentralCache(sizeClass)) {
-            returnToCentralCache(freeList_[sizeClass], sizeClass);
-        }
-    }
-
     bool ThreadCache::shouldReturnToCentralCache(size_t sizeClass) {
         return (freeListSize_[sizeClass] > sizeClasses().ceiling[sizeClass]);
-    }
-
-    void ThreadCache::deallocateLarge(void * p) {
-        if (quarantineClaim(p)) {
-            reportDoubleFree(p);
-        }
-
-        central_.deallocateLarge(p);
     }
 
     void * ThreadCache::fetchFromCentralCache(size_t sizeClass) {

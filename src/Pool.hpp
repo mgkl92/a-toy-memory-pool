@@ -24,8 +24,28 @@ namespace mgkl {
     public:
         Pool();
 
-        void * Allocate(size_t size);
-        void Deallocate(void * p);
+        void * Allocate(size_t size) {
+            return threadCache().allocate(size);
+        }
+
+        void Deallocate(void * p) {
+            if (p == nullptr) {
+                return;
+            }
+
+            Span * span = pageMap_.get(p);
+            if (span == nullptr) {
+                abortForeign(p);
+            }
+
+            ThreadCache & cache = threadCache();
+            if (span->sizeClass == SizeClassTable::kLargeClass) {
+                cache.deallocateLarge(p);
+                return;
+            }
+
+            cache.deallocateSpan(p, span->sizeClass);
+        }
 
         void ReleaseFreeSpans(size_t keepBytes) {
             pages_.releaseFreeSpans(keepBytes);
@@ -52,6 +72,8 @@ namespace mgkl {
 
     private:
         ThreadCache & threadCache();
+
+        static void abortForeign(void * p);
 
         PageMap pageMap_;
 

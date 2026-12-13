@@ -36,28 +36,9 @@ namespace mgkl {
         return *g_holder.entries.back().cache;
     }
 
-    void * Pool::Allocate(size_t size) {
-        return threadCache().allocate(size);
-    }
-
-    void Pool::Deallocate(void * p) {
-        if (p == nullptr) {
-            return;
-        }
-
-        Span * span = pageMap_.get(p);
-
-        if (span == nullptr) {
-            std::fprintf(stderr, "mgkl: Deallocate(%p) is not pool memory\n", p);
-            std::abort();
-        }
-
-        if (span->sizeClass == SizeClassTable::kLargeClass) {
-            threadCache().deallocateLarge(p);
-            return;
-        }
-
-        threadCache().deallocate(p, span->slotSize);
+    void Pool::abortForeign(void * p) {
+        std::fprintf(stderr, "mgkl: Deallocate(%p) is not pool memory\n", p);
+        std::abort();
     }
 
     void Pool::SnapshotStats(StatsSnapshot & out) {

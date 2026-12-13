@@ -25,7 +25,21 @@ namespace mgkl {
 
         void clearRange(Span * span);
 
-        Span * get(void * block) const;
+        Span * get(void * block) const {
+            const uintptr_t page = reinterpret_cast<uintptr_t>(block) / PAGE_SIZE;
+
+            Node * node = root_[page >> (2 * kBits)].load(std::memory_order_acquire);
+            if (node == nullptr) {
+                return nullptr;
+            }
+
+            Leaf * leaf = node->kids[(page >> kBits) & (kSlots - 1)].load(std::memory_order_acquire);
+            if (leaf == nullptr) {
+                return nullptr;
+            }
+
+            return leaf->slots[page & (kSlots - 1)].load(std::memory_order_acquire);
+        }
 
     private:
         static const size_t kBits = 12;

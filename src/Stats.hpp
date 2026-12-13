@@ -46,85 +46,107 @@ namespace mgkl {
     // than plain integers) so a concurrent Snapshot read is well-defined.
     class ThreadStats {
     public:
+        // One record per class: a hot class costs one or two cache lines
+        // total. With parallel arrays every counter lived a kilobyte apart,
+        // so one alloc/free touched eight lines that nothing else reuses.
+        struct PerClass {
+            std::atomic<uint64_t> allocs;
+            std::atomic<uint64_t> frees;
+            std::atomic<uint64_t> refills;
+            std::atomic<uint64_t> fetched;
+            std::atomic<uint64_t> drains;
+            std::atomic<uint64_t> returned;
+            std::atomic<uint64_t> cached;
+            std::atomic<uint64_t> flushes;
+            std::atomic<uint64_t> requestedBytes;
+            std::atomic<uint64_t> cachedPeak;
+        };
+
         void Init() {
             for (size_t i = 0; i < SizeClassTable::kMaxClasses; ++i) {
-                allocs[i].store(0, std::memory_order_relaxed);
-                frees[i].store(0, std::memory_order_relaxed);
-                refills[i].store(0, std::memory_order_relaxed);
-                fetched[i].store(0, std::memory_order_relaxed);
-                drains[i].store(0, std::memory_order_relaxed);
-                returned[i].store(0, std::memory_order_relaxed);
-                cached[i].store(0, std::memory_order_relaxed);
-                flushes[i].store(0, std::memory_order_relaxed);
-                requestedBytes[i].store(0, std::memory_order_relaxed);
-                cachedPeak[i].store(0, std::memory_order_relaxed);
+                PerClass & c = classes_[i];
+                c.allocs.store(0, std::memory_order_relaxed);
+                c.frees.store(0, std::memory_order_relaxed);
+                c.refills.store(0, std::memory_order_relaxed);
+                c.fetched.store(0, std::memory_order_relaxed);
+                c.drains.store(0, std::memory_order_relaxed);
+                c.returned.store(0, std::memory_order_relaxed);
+                c.cached.store(0, std::memory_order_relaxed);
+                c.flushes.store(0, std::memory_order_relaxed);
+                c.requestedBytes.store(0, std::memory_order_relaxed);
+                c.cachedPeak.store(0, std::memory_order_relaxed);
             }
         }
 
-        void OnAlloc(size_t c, size_t requested) {
+        void OnAlloc(size_t i, size_t requested) {
 #if MEMPOOL_STATS
-            allocs[c].fetch_add(1, std::memory_order_relaxed);
-            requestedBytes[c].fetch_add(requested, std::memory_order_relaxed);
+            PerClass & c = classes_[i];
+            c.allocs.fetch_add(1, std::memory_order_relaxed);
+            c.requestedBytes.fetch_add(requested, std::memory_order_relaxed);
 #else
-            (void)c;
+            (void)i;
             (void)requested;
 #endif
         }
-        void OnFree(size_t c) {
+        void OnFree(size_t i) {
 #if MEMPOOL_STATS
-            frees[c].fetch_add(1, std::memory_order_relaxed);
+            classes_[i].frees.fetch_add(1, std::memory_order_relaxed);
 #else
-            (void)c;
+            (void)i;
 #endif
         }
-        void OnCached(size_t c, uint64_t n) {
+        void OnCached(size_t i, uint64_t n) {
 #if MEMPOOL_STATS
             if (n == 0) {
                 return;
             }
-            const uint64_t now = cached[c].fetch_add(n, std::memory_order_relaxed) + n;
-            if (now > cachedPeak[c].load(std::memory_order_relaxed)) {
-                cachedPeak[c].store(now, std::memory_order_relaxed);
+            PerClass & c = classes_[i];
+            const uint64_t now = c.cached.fetch_add(n, std::memory_order_relaxed) + n;
+            if (now > c.cachedPeak.load(std::memory_order_relaxed)) {
+                c.cachedPeak.store(now, std::memory_order_relaxed);
             }
 #else
-            (void)c;
+            (void)i;
             (void)n;
 #endif
         }
-        void OnUncached(size_t c, uint64_t n) {
+        void OnUncached(size_t i, uint64_t n) {
 #if MEMPOOL_STATS
-            cached[c].fetch_sub(n, std::memory_order_relaxed);
+            classes_[i].cached.fetch_sub(n, std::memory_order_relaxed);
 #else
-            (void)c;
+            (void)i;
             (void)n;
 #endif
         }
-        void OnRefill(size_t c, uint64_t batch) {
+        void OnRefill(size_t i, uint64_t batch) {
 #if MEMPOOL_STATS
-            refills[c].fetch_add(1, std::memory_order_relaxed);
-            fetched[c].fetch_add(batch, std::memory_order_relaxed);
+            PerClass & c = classes_[i];
+            c.refills.fetch_add(1, std::memory_order_relaxed);
+            c.fetched.fetch_add(batch, std::memory_order_relaxed);
 #else
-            (void)c;
+            (void)i;
             (void)batch;
 #endif
         }
-        void OnDrain(size_t c, uint64_t n) {
+        void OnDrain(size_t i, uint64_t n) {
 #if MEMPOOL_STATS
-            drains[c].fetch_add(1, std::memory_order_relaxed);
-            returned[c].fetch_add(n, std::memory_order_relaxed);
-            cached[c].fetch_sub(n, std::memory_order_relaxed);
+            PerClass & c = classes_[i];
+            c.drains.fetch_add(1, std::memory_order_relaxed);
+            c.returned.fetch_add(n, std::memory_order_relaxed);
+            c.cached.fetch_sub(n, std::memory_order_relaxed);
 #else
-            (void)c;
+            (void)i;
             (void)n;
 #endif
         }
         // Exit flush (thread death) is cleanup, not steady-state traffic.
-        void OnFlush(size_t c, uint64_t n) {
+        void OnFlush(size_t i, uint64_t n) {
 #if MEMPOOL_STATS
-            flushes[c].fetch_add(1, std::memory_order_relaxed);
-            cached[c].fetch_sub(n, std::memory_order_relaxed);
+            PerClass & c = classes_[i];
+            c.flushes.fetch_add(1, std::memory_order_relaxed);
+            c.cached.fetch_sub(n, std::memory_order_relaxed);
 #else
-            (void)c;
+            (void)i;
             (void)n;
 #endif
         }
@@ -132,18 +154,19 @@ namespace mgkl {
         void Accumulate(StatsSnapshot & out) const {
 #if MEMPOOL_STATS
             for (size_t i = 0; i < SizeClassTable::kMaxClasses; ++i) {
-                out.allocs[i] += allocs[i].load(std::memory_order_relaxed);
-                out.frees[i] += frees[i].load(std::memory_order_relaxed);
-                out.refills[i] += refills[i].load(std::memory_order_relaxed);
-                out.fetched[i] += fetched[i].load(std::memory_order_relaxed);
-                out.drains[i] += drains[i].load(std::memory_order_relaxed);
-                out.returned[i] += returned[i].load(std::memory_order_relaxed);
-                out.cached[i] += cached[i].load(std::memory_order_relaxed);
-                out.flushes[i] += flushes[i].load(std::memory_order_relaxed);
-                out.requestedBytes[i] += requestedBytes[i].load(std::memory_order_relaxed);
+                const PerClass & c = classes_[i];
+                out.allocs[i] += c.allocs.load(std::memory_order_relaxed);
+                out.frees[i] += c.frees.load(std::memory_order_relaxed);
+                out.refills[i] += c.refills.load(std::memory_order_relaxed);
+                out.fetched[i] += c.fetched.load(std::memory_order_relaxed);
+                out.drains[i] += c.drains.load(std::memory_order_relaxed);
+                out.returned[i] += c.returned.load(std::memory_order_relaxed);
+                out.cached[i] += c.cached.load(std::memory_order_relaxed);
+                out.flushes[i] += c.flushes.load(std::memory_order_relaxed);
+                out.requestedBytes[i] += c.requestedBytes.load(std::memory_order_relaxed);
 
                 // Peak across threads is a max, not a sum.
-                const uint64_t peak = cachedPeak[i].load(std::memory_order_relaxed);
+                const uint64_t peak = c.cachedPeak.load(std::memory_order_relaxed);
                 if (peak > out.cachedPeak[i]) {
                     out.cachedPeak[i] = peak;
                 }
@@ -154,16 +177,7 @@ namespace mgkl {
         }
 
     private:
-        std::atomic<uint64_t> allocs[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> frees[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> refills[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> fetched[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> drains[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> returned[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> cached[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> flushes[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> requestedBytes[SizeClassTable::kMaxClasses];
-        std::atomic<uint64_t> cachedPeak[SizeClassTable::kMaxClasses];
+        PerClass classes_[SizeClassTable::kMaxClasses];
     };
 
     // Pool-wide counters. Thread-side traffic lives in registered
