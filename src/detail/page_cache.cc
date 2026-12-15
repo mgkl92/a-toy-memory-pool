@@ -79,14 +79,14 @@ namespace mgkl {
                 if (tail != nullptr) {
                     tail->base = static_cast<char *>(span->base) + npages * kPageSize;
                     tail->pages = span->pages - npages;
-                    tail->slot_size = 0;
-                    tail->slots = 0;
+                    tail->object_size = 0;
+                    tail->object_count = 0;
                     tail->free_count = 0;
                     tail->free_list = nullptr;
                     tail->size_class = 0;
                     tail->next = nullptr;
                     tail->prev = nullptr;
-                    tail->bucket = static_cast<int>(b);  // stays in this bucket
+                    tail->free_bucket = static_cast<int>(b);  // stays in this bucket
 
                     span->pages = npages;
                     page_map_.SetRange(tail);
@@ -95,7 +95,7 @@ namespace mgkl {
             }
 
             span->is_free = false;
-            span->bucket = -1;
+            span->free_bucket = kNoBucket;
             return span;
         }
 
@@ -116,15 +116,15 @@ namespace mgkl {
 
         span->base = memory;
         span->pages = npages;
-        span->slot_size = 0;
-        span->slots = 0;
+        span->object_size = 0;
+        span->object_count = 0;
         span->free_count = 0;
         span->free_list = nullptr;
         span->size_class = 0;
         span->is_free = false;
         span->next = nullptr;
         span->prev = nullptr;
-        span->bucket = -1;
+        span->free_bucket = kNoBucket;
 
         page_map_.SetRange(span);
         return span;
@@ -138,7 +138,7 @@ namespace mgkl {
 
         {
             std::lock_guard<std::mutex> lock(bucket.mutex);
-            span->bucket = static_cast<int>(b);
+            span->free_bucket = static_cast<int>(b);
 
             void * next_addr = static_cast<char *>(span->base) + span->pages * kPageSize;
             Span * next_span = page_map_.GetSpan(next_addr);
@@ -150,7 +150,7 @@ namespace mgkl {
             // above their natural bucket (carved remainders are the "above"
             // case and remain findable by smaller requests scanning up).
             if (next_span != nullptr && next_span->is_free &&
-                next_span->bucket == static_cast<int>(b) &&
+                next_span->free_bucket == static_cast<int>(b) &&
                 BucketIndex(span->pages + next_span->pages) == b) {
                 UnlinkFree(bucket, next_span);
                 page_map_.ClearRange(next_span);
@@ -158,7 +158,7 @@ namespace mgkl {
                 span->pages += next_span->pages;
                 page_map_.SetRange(span);
 
-                next_span->bucket = -1;
+                next_span->free_bucket = kNoBucket;
                 spans_.Release(next_span);
             }
 
@@ -199,7 +199,7 @@ namespace mgkl {
 
                     UnlinkFree(bucket, span);
                     page_map_.ClearRange(span);
-                    span->bucket = -1;
+                    span->free_bucket = kNoBucket;
                 }
 
                 munmap(span_base, bytes);

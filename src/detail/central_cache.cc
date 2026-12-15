@@ -26,16 +26,16 @@ namespace mgkl {
             return nullptr;
         }
 
-        span->slot_size = size;
-        span->slots = (span->pages * kPageSize) / size;
-        span->free_count = span->slots;
+        span->object_size = size;
+        span->object_count = (span->pages * kPageSize) / size;
+        span->free_count = span->object_count;
         span->size_class = size_class;
         span->free_list = nullptr;
 
         char * base = static_cast<char *>(span->base);
         void * head = nullptr;
 
-        for (size_t i = span->slots; i-- > 0;) {
+        for (size_t i = span->object_count; i-- > 0;) {
             void * object = base + i * size;
             *reinterpret_cast<void **>(object) = head;
             head = object;
@@ -137,8 +137,8 @@ namespace mgkl {
         stats_.OnSpanAcquired();
         stats_.OnLargeAlloc(size);
 
-        span->slot_size = size;
-        span->slots = 1;
+        span->object_size = size;
+        span->object_count = 1;
         span->free_count = 0;
         span->free_list = nullptr;
         span->size_class = SizeClassTable::kLargeClass;
@@ -187,7 +187,7 @@ namespace mgkl {
                     LinkSpanLocked(size_class, span);
                 }
 
-                if (span->free_count == span->slots) {
+                if (span->free_count == span->object_count) {
                     UnlinkSpanLocked(size_class, span);
                     stats_.OnSpanReleased();
                     pages_.DeallocateSpan(span);
