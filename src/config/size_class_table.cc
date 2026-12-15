@@ -13,7 +13,7 @@ namespace mgkl {
         }
 
         for (size_t cell = 0; cell < kSmallCells; ++cell) {
-            const size_t end = cell * ALIGNMENT;
+            const size_t end = cell * kAlignment;
 
             size_t cls = kNoClass;
             for (size_t c = 0; c < count; ++c) {

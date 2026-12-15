@@ -4,17 +4,19 @@
 
 #include "base/common.h"
 
+#include <cstdint>
+
 namespace mgkl {
     // Precomputed size-class table: tcmalloc-style geometric ladder
-    // (step = max(size / 8, ALIGNMENT), rounded up to ALIGNMENT), giving
-    // ~90 classes up to MAX_BYTES instead of 32768 8-byte buckets. Each class
+    // (step = max(size / 8, kAlignment), rounded up to kAlignment), giving
+    // ~90 classes up to kMaxBytes instead of 32768 8-byte buckets. Each class
     // caches the per-class policy (batch, cache ceiling, span pages) so the
     // hot paths do arithmetic-free table reads.
     class SizeClassTable {
     public:
         static const size_t kMaxClasses = 128;
         static const size_t kNoClass = kMaxClasses;
-        // Requests above MAX_BYTES have no class; they take the page-heap
+        // Requests above kMaxBytes have no class; they take the page-heap
         // large-object path, recorded on spans as this size_class.
         static const size_t kLargeClass = kNoClass;
 
@@ -29,18 +31,18 @@ namespace mgkl {
         // exact against the ladder below 1 KiB), binary search above so no
         // grid quantization can skip a class and push waste past 12.5%.
         static const size_t kSmallMax = 1024;
-        static const size_t kSmallCells = kSmallMax / ALIGNMENT + 1;
+        static const size_t kSmallCells = kSmallMax / kAlignment + 1;
         uint8_t index[kSmallCells];
 
         SizeClassTable();
 
         size_t ClassOf(size_t size) const {
-            if (size > MAX_BYTES) {
+            if (size > kMaxBytes) {
                 return kNoClass;
             }
 
             if (size <= kSmallMax) {
-                return index[(size + ALIGNMENT - 1) / ALIGNMENT];
+                return index[(size + kAlignment - 1) / kAlignment];
             }
 
             size_t lo = 0;
@@ -63,7 +65,7 @@ namespace mgkl {
         }
 
         size_t SpanBytes(size_t index) const {
-            return static_cast<size_t>(pages[index]) * PAGE_SIZE;
+            return static_cast<size_t>(pages[index]) * kPageSize;
         }
 
         size_t Slots(size_t index) const {

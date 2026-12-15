@@ -31,14 +31,14 @@ namespace mgkl {
 
         void * allocate(size_t size) {
             if (size == 0) {
-                size = ALIGNMENT;
+                size = kAlignment;
             }
 
             const size_t size_class = SizeClasses().ClassOf(size);
             if (size_class == SizeClassTable::kNoClass) {
                 void * big = central_.AllocateLarge(size);
                 assert(big == nullptr ||
-                       0 == (reinterpret_cast<uintptr_t>(big) & (ALIGNMENT - 1)));
+                       0 == (reinterpret_cast<uintptr_t>(big) & (kAlignment - 1)));
                 QuarantineDrop(big);
                 return big;
             }
@@ -47,7 +47,7 @@ namespace mgkl {
             if (p != nullptr) {
                 cls_[size_class].head = *reinterpret_cast<void **>(p);
                 --cls_[size_class].size;
-                assert(0 == (reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1)));
+                assert(0 == (reinterpret_cast<uintptr_t>(p) & (kAlignment - 1)));
                 QuarantineDrop(p);
                 local_->OnAlloc(size_class, size);
                 local_->OnUncached(size_class, 1);

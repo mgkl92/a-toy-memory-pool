@@ -191,7 +191,7 @@ TEST(ThreadCache, thread_cache_drain_keeps_and_returns_exact_counts) {
 TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
     using namespace mgkl;
 
-    const size_t size_class = SizeClasses().ClassOf(MAX_BYTES);
+    const size_t size_class = SizeClasses().ClassOf(kMaxBytes);
     const size_t n = SizeClasses().ceiling[size_class] + 1;
 
     CentralCache central(g_pages, g_stats);
@@ -203,12 +203,12 @@ TEST(ThreadCache, thread_cache_large_class_hoards_only_a_few_objects) {
     void * blocks[3];
 
     for (size_t i = 0; i < n; ++i) {
-        blocks[i] = cache.allocate(MAX_BYTES);
+        blocks[i] = cache.allocate(kMaxBytes);
         EXPECT_TRUE(blocks[i] != nullptr);
     }
 
     for (size_t i = 0; i < n; ++i) {
-        cache.Deallocate(blocks[i], MAX_BYTES);
+        cache.Deallocate(blocks[i], kMaxBytes);
     }
 
     EXPECT_EQ(static_cast<long long>(g_return_count), 2);

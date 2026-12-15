@@ -14,7 +14,7 @@ namespace mgkl {
     void * ThreadCache::AllocateSlow(size_t size_class, size_t size) {
         void * from_central = FetchFromCentralCache(size_class);
         if (from_central != nullptr) {
-            assert(0 == (reinterpret_cast<uintptr_t>(from_central) & (ALIGNMENT - 1)));
+            assert(0 == (reinterpret_cast<uintptr_t>(from_central) & (kAlignment - 1)));
             QuarantineDrop(from_central);
             local_->OnAlloc(size_class, size);
         }

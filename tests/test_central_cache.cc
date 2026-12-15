@@ -81,7 +81,7 @@ TEST(CentralCache, central_cache_returns_a_fully_free_large_span_to_the_page_cac
 
     central.ReturnRange(a, a, 1, size_class);
 
-    EXPECT_TRUE(page_cache.free_bytes() >= before + table.pages[size_class] * PAGE_SIZE);
+    EXPECT_TRUE(page_cache.free_bytes() >= before + table.pages[size_class] * kPageSize);
 }
 
 TEST(CentralCache, central_cache_returns_a_fully_free_small_span_to_the_page_cache) {
@@ -170,7 +170,7 @@ TEST(CentralCache, thread_cache_large_objects_live_in_the_page_heap) {
 
     void * p = cache.allocate(bytes);
     EXPECT_TRUE(p != nullptr);
-    EXPECT_EQ(static_cast<long long>(reinterpret_cast<uintptr_t>(p) % PAGE_SIZE), 0);
+    EXPECT_EQ(static_cast<long long>(reinterpret_cast<uintptr_t>(p) % kPageSize), 0);
 
     cache.Deallocate(p, bytes);
 
@@ -209,7 +209,7 @@ TEST(CentralCache, central_cache_large_objects_round_trip_exact_pages) {
     central.DeallocateLarge(b);
 
     const size_t expected_pages =
-        ((small + PAGE_SIZE - 1) / PAGE_SIZE + (big + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
+        ((small + kPageSize - 1) / kPageSize + (big + kPageSize - 1) / kPageSize) * kPageSize;
     EXPECT_TRUE(pages.free_bytes() >= before + expected_pages);
 
     central.DeallocateLarge(central.AllocateLarge(big));

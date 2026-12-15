@@ -53,7 +53,7 @@ TEST(PageCache, page_cache_release_drops_cached_free_pages) {
     EXPECT_TRUE(span != nullptr);
 
     cache.DeallocateSpan(span);
-    EXPECT_TRUE(cache.free_bytes() >= 8 * PAGE_SIZE);
+    EXPECT_TRUE(cache.free_bytes() >= 8 * kPageSize);
 
     cache.ReleaseFreeSpans(0);
     EXPECT_EQ(static_cast<long long>(cache.free_bytes()), 0);

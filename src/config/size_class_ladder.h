@@ -4,6 +4,8 @@
 
 #include "config/size_class_table.h"
 
+#include <cstdint>
+
 namespace mgkl {
     // The raw size-class table definition: what the pool was compiled with.
     // SizeClassTable (lookup structures, index grid) is always the library;

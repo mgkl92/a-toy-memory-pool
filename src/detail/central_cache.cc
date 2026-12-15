@@ -27,7 +27,7 @@ namespace mgkl {
         }
 
         span->slot_size = size;
-        span->slots = (span->pages * PAGE_SIZE) / size;
+        span->slots = (span->pages * kPageSize) / size;
         span->free_count = span->slots;
         span->size_class = size_class;
         span->free_list = nullptr;
@@ -127,7 +127,7 @@ namespace mgkl {
     }
 
     void * CentralCache::AllocateLarge(size_t size) {
-        const size_t pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
+        const size_t pages = (size + kPageSize - 1) / kPageSize;
 
         Span * span = pages_.AllocateSpan(pages);
         if (span == nullptr) {

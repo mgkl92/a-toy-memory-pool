@@ -26,8 +26,8 @@ namespace mgkl {
         }
 
         bucket.free_spans[span->pages] = span;
-        bucket.bytes += span->pages * PAGE_SIZE;
-        free_bytes_.fetch_add(span->pages * PAGE_SIZE, std::memory_order_relaxed);
+        bucket.bytes += span->pages * kPageSize;
+        free_bytes_.fetch_add(span->pages * kPageSize, std::memory_order_relaxed);
     }
 
     void PageCache::UnlinkFree(Bucket & bucket, Span * span) {
@@ -51,7 +51,7 @@ namespace mgkl {
             bucket.free_spans.erase(it);
         }
 
-        const size_t bytes = span->pages * PAGE_SIZE;
+        const size_t bytes = span->pages * kPageSize;
         bucket.bytes = bucket.bytes >= bytes ? bucket.bytes - bytes : 0;
         free_bytes_.fetch_sub(bytes, std::memory_order_relaxed);
         span->next = nullptr;
@@ -77,7 +77,7 @@ namespace mgkl {
             if (span->pages > npages) {
                 Span * tail = static_cast<Span *>(spans_.Acquire());
                 if (tail != nullptr) {
-                    tail->base = static_cast<char *>(span->base) + npages * PAGE_SIZE;
+                    tail->base = static_cast<char *>(span->base) + npages * kPageSize;
                     tail->pages = span->pages - npages;
                     tail->slot_size = 0;
                     tail->slots = 0;
@@ -110,7 +110,7 @@ namespace mgkl {
 
         Span * span = static_cast<Span *>(spans_.Acquire());
         if (span == nullptr) {
-            munmap(memory, npages * PAGE_SIZE);
+            munmap(memory, npages * kPageSize);
             return nullptr;
         }
 
@@ -140,7 +140,7 @@ namespace mgkl {
             std::lock_guard<std::mutex> lock(bucket.mutex);
             span->bucket = static_cast<int>(b);
 
-            void * next_addr = static_cast<char *>(span->base) + span->pages * PAGE_SIZE;
+            void * next_addr = static_cast<char *>(span->base) + span->pages * kPageSize;
             Span * next_span = page_map_.GetSpan(next_addr);
 
             // Merge only while the combined span stays in this bucket.
@@ -194,7 +194,7 @@ namespace mgkl {
                     auto it = bucket.free_spans.end();
                     --it;
                     span = it->second;
-                    bytes = span->pages * PAGE_SIZE;
+                    bytes = span->pages * kPageSize;
                     span_base = span->base;
 
                     UnlinkFree(bucket, span);
@@ -210,7 +210,7 @@ namespace mgkl {
     }
 
     void * PageCache::SystemAlloc(size_t npages) {
-        size_t size = npages * PAGE_SIZE;
+        size_t size = npages * kPageSize;
 
         void * p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) {

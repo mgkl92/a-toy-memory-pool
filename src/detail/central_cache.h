@@ -6,6 +6,7 @@
 #include "config/size_class_table.h"
 #include "base/span.h"
 #include "base/stats.h"
+#include <array>
 #include <atomic>
 
 namespace mgkl {

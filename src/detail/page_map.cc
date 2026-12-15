@@ -38,7 +38,7 @@ namespace mgkl {
         Leaf * leaf = nullptr;
         size_t cached_l1 = kSlots;
         size_t cached_l2 = kSlots;
-        uintptr_t first = reinterpret_cast<uintptr_t>(span->base) / PAGE_SIZE;
+        uintptr_t first = reinterpret_cast<uintptr_t>(span->base) / kPageSize;
 
         for (size_t i = 0; i < span->pages; ++i) {
             const uintptr_t page = first + i;
@@ -61,7 +61,7 @@ namespace mgkl {
         Leaf * leaf = nullptr;
         size_t cached_l1 = kSlots;
         size_t cached_l2 = kSlots;
-        uintptr_t first = reinterpret_cast<uintptr_t>(span->base) / PAGE_SIZE;
+        uintptr_t first = reinterpret_cast<uintptr_t>(span->base) / kPageSize;
 
         for (size_t i = 0; i < span->pages; ++i) {
             const uintptr_t page = first + i;

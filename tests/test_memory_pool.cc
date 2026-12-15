@@ -68,7 +68,7 @@ TEST(MemoryPool, memory_pool_accepts_cross_thread_deallocation) {
     // thread runs the exit flush, which drains them through the central
     // cache until every slot of the span is accounted for. One class-8
     // span is 8 pages.
-    EXPECT_TRUE(pages.free_bytes() >= before + 8 * PAGE_SIZE);
+    EXPECT_TRUE(pages.free_bytes() >= before + 8 * kPageSize);
 }
 
 TEST(MemoryPool, pool_instances_are_independent) {
@@ -120,13 +120,13 @@ TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
     EXPECT_EQ(static_cast<long long>(s.drains[cls64]), 0);
     EXPECT_EQ(static_cast<long long>(s.cached[cls64]), 32);
 
-    // MAX_BYTES class: ceiling is 2, every span holds one object. Three
+    // kMaxBytes class: ceiling is 2, every span holds one object. Three
     // allocs refill three spans; the third free crosses the ceiling, so one
     // drain keeps one object and returns two - freeing those two spans.
-    const size_t cls_max = SizeClasses().ClassOf(MAX_BYTES);
-    void * a = pool.Allocate(MAX_BYTES);
-    void * b = pool.Allocate(MAX_BYTES);
-    void * c = pool.Allocate(MAX_BYTES);
+    const size_t cls_max = SizeClasses().ClassOf(kMaxBytes);
+    void * a = pool.Allocate(kMaxBytes);
+    void * b = pool.Allocate(kMaxBytes);
+    void * c = pool.Allocate(kMaxBytes);
     pool.Deallocate(a);
     pool.Deallocate(b);
     pool.Deallocate(c);
@@ -149,7 +149,7 @@ TEST(MemoryPool, stats_snapshot_tracks_activity_exactly) {
     EXPECT_EQ(static_cast<long long>(s.spans_released), 3);
     EXPECT_EQ(static_cast<long long>(s.mmaps), 5);
 
-    const size_t expected_free = 2 * MAX_BYTES + 1024 * 1024;
+    const size_t expected_free = 2 * kMaxBytes + 1024 * 1024;
     EXPECT_EQ(static_cast<long long>(s.free_bytes), static_cast<long long>(expected_free));
 
     pool.ReleaseFreeSpans(0);
@@ -379,13 +379,13 @@ TEST(MemoryPool, exhaustion_returns_nullptr_without_aborting) {
 TEST(MemoryPool, alignment_contract_holds_for_every_return) {
     using namespace mgkl;
 
-    // Foundation: the ladder must only contain ALIGNMENT multiples, and
-    // PAGE_SIZE itself must be a multiple, or slot addressing breaks below.
+    // Foundation: the ladder must only contain kAlignment multiples, and
+    // kPageSize itself must be a multiple, or slot addressing breaks below.
     const SizeClassTable & table = SizeClasses();
     for (size_t c = 0; c < table.count; ++c) {
-        EXPECT_EQ(table.sizes[c] % ALIGNMENT, size_t(0));
+        EXPECT_EQ(table.sizes[c] % kAlignment, size_t(0));
     }
-    EXPECT_EQ(PAGE_SIZE % ALIGNMENT, size_t(0));
+    EXPECT_EQ(kPageSize % kAlignment, size_t(0));
 
     Pool & pool = *(new Pool());
 
@@ -398,7 +398,7 @@ TEST(MemoryPool, alignment_contract_holds_for_every_return) {
     for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
         first[i] = pool.Allocate(probes[i]);
         EXPECT_TRUE(first[i] != nullptr);
-        EXPECT_EQ(reinterpret_cast<uintptr_t>(first[i]) & (ALIGNMENT - 1), uintptr_t(0));
+        EXPECT_EQ(reinterpret_cast<uintptr_t>(first[i]) & (kAlignment - 1), uintptr_t(0));
     }
 
     // Freed-then-reallocated: pointers now come off intrusive free lists,
@@ -409,7 +409,7 @@ TEST(MemoryPool, alignment_contract_holds_for_every_return) {
     for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); ++i) {
         void * p = pool.Allocate(probes[i]);
         EXPECT_TRUE(p != nullptr);
-        EXPECT_EQ(reinterpret_cast<uintptr_t>(p) & (ALIGNMENT - 1), uintptr_t(0));
+        EXPECT_EQ(reinterpret_cast<uintptr_t>(p) & (kAlignment - 1), uintptr_t(0));
         pool.Deallocate(p);
     }
 }
