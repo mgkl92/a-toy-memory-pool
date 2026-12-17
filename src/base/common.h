@@ -1,3 +1,7 @@
+/**
+ * @file base/common.h
+ * @brief Shared allocation constants and size-class policy helpers.
+ */
 #ifndef MGKL_MEMPOOL_BASE_COMMON_H_
 #define MGKL_MEMPOOL_BASE_COMMON_H_
 

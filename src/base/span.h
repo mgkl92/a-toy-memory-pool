@@ -10,29 +10,20 @@
 
 namespace mgkl {
 
-    /// Sentinel value for Span::free_bucket when the span is not in a bucket.
-    constexpr int kNoBucket = -1;
-
-    /// Metadata for a contiguous run of pages owned by the page cache.
+    /// Metadata for a contiguous page range owned by the page cache.
     struct Span {
-        void * base;         ///< Start address of the mapped run.
-        size_t pages;        ///< Length of the run in pages.
+        void * base;         ///< Start address of the contiguous page range.
+        size_t pages;        ///< Length of the range in pages.
 
-        size_t object_size;  ///< Object size for a carved span; 0 when uncarved.
-        size_t object_count; ///< Total objects carved from the span; 0 when uncarved.
+        size_t object_size;  ///< Object size for a class span, or requested size for a large span; stale while free.
+        size_t object_count; ///< Total objects carved from the span, or 1 for a large span; stale while free.
         size_t free_count;   ///< Objects currently free; equal to object_count when full.
         void * free_list;    ///< Intrusive free list of objects.
 
         size_t size_class;   ///< Size-class index, or SizeClassTable::kLargeClass.
 
-        bool is_free;        ///< True while the span is held by the page cache.
-        Span * next;         ///< Intrusive list link.
-        Span * prev;         ///< Intrusive list link.
-
-        /// Which PageCache free bucket holds this span (kNoBucket when none).
-        /// Kept on the record because a carved remainder may be stored in a
-        /// higher bucket than its natural size class.
-        int free_bucket;
+        Span * next;         ///< Intrusive list link; context depends on the owning cache.
+        Span * prev;         ///< Intrusive list link; context depends on the owning cache.
     };
 
 } // namespace mgkl

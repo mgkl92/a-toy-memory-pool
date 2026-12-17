@@ -1,3 +1,5 @@
+#include "config/size_class_table.h"
+#include "config/runtime_class_config.h"
 #include "config/size_class_ladder.h"
 
 namespace mgkl {
@@ -27,4 +29,14 @@ namespace mgkl {
     }
 
     SizeClassTable g_sizeClassTable;
+
+    namespace {
+        struct RuntimeConfigBootstrap {
+            RuntimeConfigBootstrap() {
+                InitRuntimeClassConfig();
+            }
+        };
+
+        RuntimeConfigBootstrap g_runtime_config_bootstrap;
+    } // namespace
 } // namespace mgkl

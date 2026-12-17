@@ -1,10 +1,25 @@
 #include <gtest/gtest.h>
 
-#include "pool.h"
+#include "base/common.h"
+#include "base/stats.h"
+#include "config/size_class_table.h"
+#include "detail/central_cache.h"
+#include "detail/page_cache.h"
+#include "detail/page_map.h"
+#include "detail/thread_cache.h"
 
 #include <thread>
 
 namespace {
+
+struct TestLayers {
+    mgkl::PageMap map;
+    mgkl::PoolStats stats;
+    mgkl::PageCache pages;
+    mgkl::CentralCache central;
+
+    TestLayers() : pages(map, stats), central(pages, stats) {}
+};
 
 size_t ChainLength(void * head, size_t cap) {
     size_t count = 0;
@@ -27,8 +42,8 @@ TEST(CentralCache, central_cache_reuses_a_span_after_a_partial_return) {
     const size_t slots = table.Slots(size_class);
     const size_t half = slots / 2;
 
-    Pool pool;
-    CentralCache & central = pool.central();
+    TestLayers layers;
+    CentralCache & central = layers.central;
 
     size_t fc1 = 0;
     void * batch = central.FetchRange(size_class, &fc1);
@@ -68,9 +83,9 @@ TEST(CentralCache, central_cache_returns_a_fully_free_large_span_to_the_page_cac
     const SizeClassTable & table = SizeClasses();
     const size_t size_class = table.ClassOf(33 * 1024);
 
-    Pool pool;
-    PageCache & page_cache = pool.pages();
-    CentralCache & central = pool.central();
+    TestLayers layers;
+    PageCache & page_cache = layers.pages;
+    CentralCache & central = layers.central;
 
     const size_t before = page_cache.free_bytes();
     EXPECT_EQ(static_cast<long long>(table.Slots(size_class)), 1);
@@ -95,8 +110,8 @@ TEST(CentralCache, central_cache_returns_a_fully_free_small_span_to_the_page_cac
     EXPECT_EQ(static_cast<long long>(table.pages[class_a]),
              static_cast<long long>(table.pages[class_b]));
 
-    Pool pool;
-    CentralCache & central = pool.central();
+    TestLayers layers;
+    CentralCache & central = layers.central;
 
     size_t fc4 = 0;
     void * batch = central.FetchRange(class_a, &fc4);
@@ -129,13 +144,13 @@ TEST(CentralCache, thread_cache_exit_returns_objects_to_the_page_cache) {
     EXPECT_EQ(static_cast<long long>(table.pages[class_a]),
              static_cast<long long>(table.pages[class_b]));
 
-    Pool pool;
+    TestLayers layers;
 
     void * first = nullptr;
 
-    std::thread worker([&pool, class_a, slots, &first] {
+    std::thread worker([&layers, class_a, slots, &first] {
         const size_t size = SizeClasses().SizeOf(class_a);
-        ThreadCache cache(pool.central(), pool.stats());
+        ThreadCache cache(layers.central, layers.stats);
         void * blocks[8];
 
         for (size_t i = 0; i < slots; ++i) {
@@ -154,16 +169,16 @@ TEST(CentralCache, thread_cache_exit_returns_objects_to_the_page_cache) {
     EXPECT_TRUE(first != nullptr);
 
     size_t fc6 = 0;
-    void * got = pool.central().FetchRange(class_b, &fc6);
+    void * got = layers.central.FetchRange(class_b, &fc6);
     EXPECT_TRUE(got == first);
 }
 
 TEST(CentralCache, thread_cache_large_objects_live_in_the_page_heap) {
     using namespace mgkl;
 
-    Pool pool;
-    ThreadCache cache(pool.central(), pool.stats());
-    PageCache & pages = pool.pages();
+    TestLayers layers;
+    ThreadCache cache(layers.central, layers.stats);
+    PageCache & pages = layers.pages;
 
     const size_t bytes = 1024 * 1024;
     const size_t before = pages.free_bytes();
@@ -191,9 +206,9 @@ TEST(CentralCache, thread_cache_large_objects_live_in_the_page_heap) {
 TEST(CentralCache, central_cache_large_objects_round_trip_exact_pages) {
     using namespace mgkl;
 
-    Pool pool;
-    CentralCache & central = pool.central();
-    PageCache & pages = pool.pages();
+    TestLayers layers;
+    CentralCache & central = layers.central;
+    PageCache & pages = layers.pages;
 
     const size_t small = 700 * 1024;
     const size_t big = 2 * 1024 * 1024;
@@ -218,8 +233,8 @@ TEST(CentralCache, central_cache_large_objects_round_trip_exact_pages) {
 TEST(CentralCache, central_cache_refill_returns_a_batch) {
     using namespace mgkl;
 
-    Pool pool;
-    CentralCache & central = pool.central();
+    TestLayers layers;
+    CentralCache & central = layers.central;
 
     size_t fc7 = 0;
     void * first = central.FetchRange(0, &fc7);

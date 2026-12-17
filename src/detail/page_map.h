@@ -1,6 +1,9 @@
-#ifndef MGKL_MEMPOOL_PAGE_PAGE_MAP_H_
-#define MGKL_MEMPOOL_PAGE_PAGE_MAP_H_
-
+/**
+ * @file detail/page_map.h
+ * @brief Lock-free page-to-span reverse index backed by a three-level radix table.
+ */
+#ifndef MGKL_MEMPOOL_DETAIL_PAGE_MAP_H_
+#define MGKL_MEMPOOL_DETAIL_PAGE_MAP_H_
 
 #include "base/common.h"
 #include "base/metadata_slab.h"
@@ -23,7 +26,7 @@ namespace mgkl {
     public:
         PageMap();
 
-        void SetRange(Span * span);
+        bool SetRange(Span * span);
 
         void ClearRange(Span * span);
 
@@ -55,8 +58,8 @@ namespace mgkl {
             std::atomic<Leaf *> kids[kSlots];
         };
 
-        // Walks the two interior levels; caller holds mutex_.
-        Leaf * LeafFor(uintptr_t page);
+        // Walks the two interior levels; caller holds mutex_. When create is false, missing nodes are not allocated.
+        Leaf * LeafFor(uintptr_t page, bool create);
 
         mutable std::mutex mutex_;
         MetadataSlab nodes_;
@@ -66,4 +69,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_MEMPOOL_PAGE_PAGE_MAP_H_
+#endif  // MGKL_MEMPOOL_DETAIL_PAGE_MAP_H_

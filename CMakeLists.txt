@@ -26,8 +26,9 @@ add_library(${PROJECT_NAME} STATIC
   src/detail/page_map.cc
   src/base/metadata_slab.cc
   src/config/size_class_table.cc
+  src/config/runtime_class_config.cc
+  src/config/adaptive_class_policy.cc
   ${MEMPOOL_LADDER_SRC}
-  src/pool.cc
   src/memory_pool.cc
 )
 
@@ -47,6 +48,9 @@ if(MGKL_MEMPOOL_BUILD_TOOLS)
 
   add_executable(workload_demo tools/workload_demo.cc)
   target_link_libraries(workload_demo PRIVATE ${PROJECT_NAME})
+
+  add_executable(runtime_adapt_demo tools/runtime_adapt_demo.cc)
+  target_link_libraries(runtime_adapt_demo PRIVATE ${PROJECT_NAME})
 endif()
 
 if(MGKL_MEMPOOL_BUILD_TESTS)
@@ -75,6 +79,7 @@ if(MGKL_MEMPOOL_BUILD_TESTS)
     src/base/metadata_slab.cc
     src/detail/page_map.cc
     src/config/size_class_table.cc
+    src/config/runtime_class_config.cc
     ${MEMPOOL_LADDER_SRC}
   )
   target_link_libraries(thread_cache_tests PRIVATE gtest gtest_main Threads::Threads)
@@ -91,6 +96,12 @@ if(MGKL_MEMPOOL_BUILD_TESTS)
   )
   target_link_libraries(pool_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
   gtest_discover_tests(pool_tests)
+
+  add_executable(runtime_config_tests
+    tests/test_runtime_config.cc
+  )
+  target_link_libraries(runtime_config_tests PRIVATE ${PROJECT_NAME} gtest gtest_main)
+  gtest_discover_tests(runtime_config_tests)
 endif()
 
 option(MGKL_MEMPOOL_BUILD_BENCH "Build the allocator benchmark" OFF)

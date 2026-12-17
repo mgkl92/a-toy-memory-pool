@@ -38,6 +38,29 @@ namespace mgkl {
         static void Deallocate(void * p);
 
         /**
+         * @brief Resizes a block to at least @p new_size bytes.
+         *
+         * Preserves the contents up to min(old usable capacity, new_size). May return @p p unchanged when the existing capacity suffices.
+         * Failure returns nullptr and leaves @p p valid. A @p new_size of 0 yields a minimal object.
+         *
+         * @param[in] p Pointer previously returned by Allocate, or nullptr.
+         * @param[in] new_size Requested new size in bytes.
+         * @return Resized pointer, or nullptr on exhaustion/invalid state.
+         */
+        static void * Reallocate(void * p, size_t new_size);
+
+        /**
+         * @brief Allocates at least @p size bytes aligned to @p alignment.
+         *
+         * @p alignment must be a power of two. The result is freed with Deallocate like any other block.
+         *
+         * @param[in] size Requested allocation size in bytes.
+         * @param[in] alignment Requested power-of-two alignment in bytes.
+         * @return Aligned pointer, or nullptr on invalid alignment/exhaustion.
+         */
+        static void * AllocateAligned(size_t size, size_t alignment);
+
+        /**
          * @brief Returns cached free pages to the OS.
          */
         static void ReleaseFreeMemory();

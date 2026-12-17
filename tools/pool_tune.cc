@@ -267,11 +267,7 @@ namespace {
         }
         d.slots = (d.pages * kPageSize) / sz;
 
-        // Mirror src/Common.hpp EXACTLY: batch clamps to span slots, but the
-        // ceiling floor/step uses the UNCLAMPED transfer count (CacheCeiling
-        // computes it independently). Deviating here silently changed class
-        // policy and was caught only by running the suite against a custom
-        // table build.
+        // Mirror src/base/common.h exactly: batch clamps to span slots, while the ceiling uses the unclamped transfer count.
         const uint64_t tc = TransferCount(sz);
         d.batch = tc < d.slots ? tc : d.slots;
         d.ceiling = kTransferBytes / sz;

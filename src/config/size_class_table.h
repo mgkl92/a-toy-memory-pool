@@ -1,3 +1,7 @@
+/**
+ * @file config/size_class_table.h
+ * @brief Precomputed size-class lookup table and per-class policy.
+ */
 #ifndef MGKL_MEMPOOL_CONFIG_SIZE_CLASS_TABLE_H_
 #define MGKL_MEMPOOL_CONFIG_SIZE_CLASS_TABLE_H_
 

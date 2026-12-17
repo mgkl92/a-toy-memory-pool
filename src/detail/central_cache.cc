@@ -1,7 +1,7 @@
 #include "detail/central_cache.h"
 #include "detail/page_cache.h"
 #include "detail/page_map.h"
-#include "config/size_class_table.h"
+#include "config/runtime_class_config.h"
 #include "base/span.h"
 
 #include <cassert>
@@ -18,10 +18,11 @@ namespace mgkl {
     }
 
     Span * CentralCache::CreateSpanLocked(size_t size_class) {
-        const SizeClassTable & table = SizeClasses();
-        const size_t size = table.SizeOf(size_class);
+        const ClassConfigRead config_read;
+        const ClassConfigSnapshot & config = config_read.Snapshot();
+        const size_t size = config.SizeOf(size_class);
 
-        Span * span = pages_.AllocateSpan(table.pages[size_class]);
+        Span * span = pages_.AllocateSpan(config.Pages(size_class));
         if (span == nullptr) {
             return nullptr;
         }
@@ -43,6 +44,7 @@ namespace mgkl {
 
         span->free_list = head;
         LinkSpanLocked(size_class, span);
+        RuntimeClassConfig::PinClassId(size_class);
         stats_.OnSpanAcquired();
         return span;
     }
@@ -74,9 +76,10 @@ namespace mgkl {
     }
 
     void * CentralCache::FetchRange(size_t size_class, size_t * count_out) {
-        const SizeClassTable & table = SizeClasses();
+        const ClassConfigRead config_read;
+        const ClassConfigSnapshot & config = config_read.Snapshot();
 
-        if (size_class >= table.count) {
+        if (!config.ValidId(size_class)) {
             *count_out = 0;
             return nullptr;
         }
@@ -100,7 +103,7 @@ namespace mgkl {
         void * head = span->free_list;
         void * tail = head;
         size_t taken = 1;
-        const size_t batch = table.batch[size_class];
+        const size_t batch = config.Batch(size_class);
 
         while (taken < batch) {
             void * next = *reinterpret_cast<void **>(tail);
@@ -160,7 +163,7 @@ namespace mgkl {
     }
 
     void CentralCache::ReturnRange(void * head, void * tail, size_t count, size_t size_class) {
-        if (head == nullptr || tail == nullptr || count == 0 || size_class >= SizeClasses().count) {
+        if (head == nullptr || tail == nullptr || count == 0 || !CurrentClassConfig().ValidId(size_class)) {
             return;
         }
 
@@ -169,6 +172,7 @@ namespace mgkl {
         }
 
         void * node = head;
+        size_t released_spans = 0;
 
         for (size_t i = 0; i < count; ++i) {
             void * next = i + 1 < count ? *reinterpret_cast<void **>(node) : nullptr;
@@ -191,6 +195,7 @@ namespace mgkl {
                     UnlinkSpanLocked(size_class, span);
                     stats_.OnSpanReleased();
                     pages_.DeallocateSpan(span);
+                    ++released_spans;
                 }
             }
 
@@ -202,5 +207,8 @@ namespace mgkl {
         }
 
         locks_[size_class].clear(std::memory_order_release);
+        for (size_t i = 0; i < released_spans; ++i) {
+            RuntimeClassConfig::UnpinClassId(size_class);
+        }
     }
 } // namespace mgkl

@@ -1,3 +1,7 @@
+/**
+ * @file base/stats.h
+ * @brief Per-thread and allocator-wide activity counters.
+ */
 #ifndef MGKL_MEMPOOL_BASE_STATS_H_
 #define MGKL_MEMPOOL_BASE_STATS_H_
 
@@ -153,6 +157,25 @@ namespace mgkl {
 #endif
         }
 
+        /// Clears one class's counters when its class slot is recycled.
+        void ResetClass(size_t i) {
+#if MGKL_MEMPOOL_STATS
+            PerClass & c = classes_[i];
+            c.allocs.store(0, std::memory_order_relaxed);
+            c.frees.store(0, std::memory_order_relaxed);
+            c.refills.store(0, std::memory_order_relaxed);
+            c.fetched.store(0, std::memory_order_relaxed);
+            c.drains.store(0, std::memory_order_relaxed);
+            c.returned.store(0, std::memory_order_relaxed);
+            c.cached.store(0, std::memory_order_relaxed);
+            c.flushes.store(0, std::memory_order_relaxed);
+            c.requested_bytes.store(0, std::memory_order_relaxed);
+            c.cached_peak.store(0, std::memory_order_relaxed);
+#else
+            (void)i;
+#endif
+        }
+
         void Accumulate(StatsSnapshot & out) const {
 #if MGKL_MEMPOOL_STATS
             for (size_t i = 0; i < SizeClassTable::kMaxClasses; ++i) {
@@ -182,7 +205,7 @@ namespace mgkl {
         PerClass classes_[SizeClassTable::kMaxClasses];
     };
 
-    // Pool-wide counters. Thread-side traffic lives in registered
+    // Allocator-wide counters. Thread-side traffic lives in registered
     // ThreadStats objects and is merged only when a snapshot is requested;
     // what remains atomic here are genuinely shared, low-frequency events.
     class PoolStats {
@@ -234,7 +257,7 @@ namespace mgkl {
             }
         }
 
-        // Pool-level events were never per-thread traffic; keep them shared.
+        // Allocator-level events were never per-thread traffic; keep them shared.
         void OnLargeAlloc(size_t requested) {
 #if MGKL_MEMPOOL_STATS
             Bump(large_allocs_);
@@ -270,6 +293,27 @@ namespace mgkl {
 #else
             (void)bytes;
 #endif
+        }
+
+        /// Clears a recycled class id's counters across retired and live thread blocks.
+        void ResetClass(size_t i) {
+            if (i >= SizeClassTable::kMaxClasses) {
+                return;
+            }
+            std::lock_guard<std::mutex> lock(mutex_);
+            retired_.allocs[i] = 0;
+            retired_.frees[i] = 0;
+            retired_.refills[i] = 0;
+            retired_.fetched[i] = 0;
+            retired_.drains[i] = 0;
+            retired_.returned[i] = 0;
+            retired_.cached[i] = 0;
+            retired_.flushes[i] = 0;
+            retired_.requested_bytes[i] = 0;
+            retired_.cached_peak[i] = 0;
+            for (size_t j = 0; j < live_.size(); ++j) {
+                live_[j]->ResetClass(i);
+            }
         }
 
         void Snapshot(StatsSnapshot & out) const {

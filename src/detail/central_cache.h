@@ -1,11 +1,17 @@
-#ifndef MGKL_MEMPOOL_CACHE_CENTRAL_CACHE_H_
-#define MGKL_MEMPOOL_CACHE_CENTRAL_CACHE_H_
-
+/**
+ * @file detail/central_cache.h
+ * @brief Per-class span carving and object-batch transfer between ThreadCache and PageCache.
+ *
+ * Lock order: CentralCache class spinlock -> PageCache bucket mutex -> PageMap mutex -> MetadataSlab mutex.
+ */
+#ifndef MGKL_MEMPOOL_DETAIL_CENTRAL_CACHE_H_
+#define MGKL_MEMPOOL_DETAIL_CENTRAL_CACHE_H_
 
 #include "base/common.h"
-#include "config/size_class_table.h"
 #include "base/span.h"
 #include "base/stats.h"
+#include "config/size_class_table.h"
+
 #include <array>
 #include <atomic>
 
@@ -32,7 +38,6 @@ namespace mgkl {
 
         void UnlinkSpanLocked(size_t size_class, Span * span);
 
-    private:
         std::array<std::atomic_flag, kNumClasses> locks_;
 
         std::array<Span *, kNumClasses> spans_;
@@ -46,4 +51,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_MEMPOOL_CACHE_CENTRAL_CACHE_H_
+#endif  // MGKL_MEMPOOL_DETAIL_CENTRAL_CACHE_H_

@@ -1,5 +1,6 @@
 #include "detail/thread_cache.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -22,9 +23,7 @@ namespace mgkl {
     }
 
     ThreadCache::~ThreadCache() {
-        const SizeClassTable & table = SizeClasses();
-
-        for (size_t size_class = 0; size_class < table.count; ++size_class) {
+        for (size_t size_class = 0; size_class < kNumClasses; ++size_class) {
             void * head = cls_[size_class].head;
 
             if (head == nullptr) {
@@ -52,13 +51,13 @@ namespace mgkl {
         }
 
         // After the flush: the counters record it, then the thread leaves
-        // the registry. The pool outlives every thread using it (contract),
-        // so stats_ is alive here.
+        // the registry. The process-wide state outlives every thread, so
+        // stats_ is alive here.
         stats_.UnregisterThread(local_);
     }
 
     bool ThreadCache::ShouldReturnToCentralCache(size_t size_class) {
-        return (cls_[size_class].size > SizeClasses().ceiling[size_class]);
+        return (cls_[size_class].size > ClassCeilingFast(size_class));
     }
 
     void * ThreadCache::FetchFromCentralCache(size_t size_class) {

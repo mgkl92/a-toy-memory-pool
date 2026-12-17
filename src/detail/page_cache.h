@@ -1,12 +1,15 @@
-#ifndef MGKL_MEMPOOL_PAGE_PAGE_CACHE_H_
-#define MGKL_MEMPOOL_PAGE_PAGE_CACHE_H_
-
+/**
+ * @file detail/page_cache.h
+ * @brief Sharded free-span cache between CentralCache and the OS.
+ */
+#ifndef MGKL_MEMPOOL_DETAIL_PAGE_CACHE_H_
+#define MGKL_MEMPOOL_DETAIL_PAGE_CACHE_H_
 
 #include "base/common.h"
 #include "base/metadata_slab.h"
-#include "detail/page_map.h"
 #include "base/span.h"
 #include "base/stats.h"
+#include "detail/page_map.h"
 
 #include <atomic>
 #include <cstddef>
@@ -18,18 +21,14 @@ namespace mgkl {
     // object path made that lock the whole pool: four threads round-tripping
     // 512 KiB spans measured about one sixth of the single-thread rate. The
     // cache is now sharded by span size class (powers of two starting at 8
-    // pages); each bucket owns its map, byte tally, and lock. Allocation
+    // pages); each bucket owns its maps and lock. Allocation
     // tries the exact class first, then walks higher buckets without ever
     // holding two bucket locks. Coalescing only merges neighbours inside
     // the same bucket - cross-bucket merge would need nested locks and buys
     // little for size-stable workloads.
     class PageCache {
     public:
-        PageCache(PageMap & map, PoolStats & stats) : page_map_(map), stats_(stats) {
-            for (size_t b = 0; b < kBucketCount; ++b) {
-                buckets_[b].bytes = 0;
-            }
-        }
+        PageCache(PageMap & map, PoolStats & stats) : page_map_(map), stats_(stats) {}
 
         Span * AllocateSpan(size_t npages);
 
@@ -55,7 +54,7 @@ namespace mgkl {
         struct Bucket {
             std::mutex mutex;
             std::map<size_t, Span *> free_spans;  // pages -> chain head
-            size_t bytes;                        // guarded by this mutex
+            std::map<void *, Span *> free_by_base;  // base -> free span for same-bucket coalescing
         };
 
         static size_t BucketIndex(size_t npages);
@@ -81,4 +80,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_MEMPOOL_PAGE_PAGE_CACHE_H_
+#endif  // MGKL_MEMPOOL_DETAIL_PAGE_CACHE_H_

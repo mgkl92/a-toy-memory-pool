@@ -2,6 +2,8 @@
 
 #include <sys/mman.h>
 
+#include <cassert>
+
 namespace mgkl {
     namespace {
         const size_t MAX_FREE_BYTES = 8 * 1024 * 1024;  // ceiling for idle cached pages
@@ -17,7 +19,6 @@ namespace mgkl {
     }
 
     void PageCache::LinkFree(Bucket & bucket, Span * span) {
-        span->is_free = true;
         span->prev = nullptr;
         span->next = bucket.free_spans[span->pages];
 
@@ -26,7 +27,7 @@ namespace mgkl {
         }
 
         bucket.free_spans[span->pages] = span;
-        bucket.bytes += span->pages * kPageSize;
+        bucket.free_by_base[span->base] = span;
         free_bytes_.fetch_add(span->pages * kPageSize, std::memory_order_relaxed);
     }
 
@@ -36,6 +37,8 @@ namespace mgkl {
         if (it == bucket.free_spans.end()) {
             return;
         }
+
+        bucket.free_by_base.erase(span->base);
 
         if (span->prev != nullptr) {
             span->prev->next = span->next;
@@ -52,7 +55,6 @@ namespace mgkl {
         }
 
         const size_t bytes = span->pages * kPageSize;
-        bucket.bytes = bucket.bytes >= bytes ? bucket.bytes - bytes : 0;
         free_bytes_.fetch_sub(bytes, std::memory_order_relaxed);
         span->next = nullptr;
         span->prev = nullptr;
@@ -86,16 +88,16 @@ namespace mgkl {
                     tail->size_class = 0;
                     tail->next = nullptr;
                     tail->prev = nullptr;
-                    tail->free_bucket = static_cast<int>(b);  // stays in this bucket
 
-                    span->pages = npages;
-                    page_map_.SetRange(tail);
-                    LinkFree(bucket, tail);
+                    if (page_map_.SetRange(tail)) {
+                        span->pages = npages;
+                        LinkFree(bucket, tail);
+                    } else {
+                        spans_.Release(tail);
+                    }
                 }
             }
 
-            span->is_free = false;
-            span->free_bucket = kNoBucket;
             return span;
         }
 
@@ -121,45 +123,43 @@ namespace mgkl {
         span->free_count = 0;
         span->free_list = nullptr;
         span->size_class = 0;
-        span->is_free = false;
         span->next = nullptr;
         span->prev = nullptr;
-        span->free_bucket = kNoBucket;
 
-        page_map_.SetRange(span);
+        if (!page_map_.SetRange(span)) {
+            spans_.Release(span);
+            munmap(memory, npages * kPageSize);
+            return nullptr;
+        }
         return span;
     }
 
     void PageCache::DeallocateSpan(Span * span) {
-        span->is_free = true;
-
         const size_t b = BucketIndex(span->pages);
         Bucket & bucket = buckets_[b];
 
         {
             std::lock_guard<std::mutex> lock(bucket.mutex);
-            span->free_bucket = static_cast<int>(b);
 
             void * next_addr = static_cast<char *>(span->base) + span->pages * kPageSize;
-            Span * next_span = page_map_.GetSpan(next_addr);
+            auto next_it = bucket.free_by_base.find(next_addr);
 
             // Merge only while the combined span stays in this bucket.
-            // A grown span stored BELOW its natural bucket would be missed
-            // by requests scanning from that natural bucket upward; staying
-            // within b keeps the invariant that stored spans live at or
-            // above their natural bucket (carved remainders are the "above"
-            // case and remain findable by smaller requests scanning up).
-            if (next_span != nullptr && next_span->is_free &&
-                next_span->free_bucket == static_cast<int>(b) &&
-                BucketIndex(span->pages + next_span->pages) == b) {
-                UnlinkFree(bucket, next_span);
-                page_map_.ClearRange(next_span);
+            // Keeping stored spans at or above their natural bucket keeps
+            // upward allocation scans from missing them.
+            if (next_it != bucket.free_by_base.end()) {
+                Span * next_span = next_it->second;
+                if (BucketIndex(span->pages + next_span->pages) == b) {
+                    UnlinkFree(bucket, next_span);
+                    page_map_.ClearRange(next_span);
 
-                span->pages += next_span->pages;
-                page_map_.SetRange(span);
+                    span->pages += next_span->pages;
+                    const bool mapped = page_map_.SetRange(span);
+                    (void)mapped;
+                    assert(mapped);
 
-                next_span->free_bucket = kNoBucket;
-                spans_.Release(next_span);
+                    spans_.Release(next_span);
+                }
             }
 
             LinkFree(bucket, span);
@@ -199,7 +199,6 @@ namespace mgkl {
 
                     UnlinkFree(bucket, span);
                     page_map_.ClearRange(span);
-                    span->free_bucket = kNoBucket;
                 }
 
                 munmap(span_base, bytes);

@@ -1,21 +1,25 @@
-#ifndef MGKL_MEMPOOL_CACHE_THREAD_CACHE_H_
-#define MGKL_MEMPOOL_CACHE_THREAD_CACHE_H_
+/**
+ * @file detail/thread_cache.h
+ * @brief Per-thread object cache with inline fast path, LIFO free lists, and double-free quarantine.
+ */
+#ifndef MGKL_MEMPOOL_DETAIL_THREAD_CACHE_H_
+#define MGKL_MEMPOOL_DETAIL_THREAD_CACHE_H_
 
-
-#include "detail/central_cache.h"
 #include "base/common.h"
-#include "config/size_class_table.h"
 #include "base/stats.h"
+#include "config/runtime_class_config.h"
+#include "detail/central_cache.h"
 
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 
 namespace mgkl {
     // Fast paths are inline here on purpose. Before this, an Allocate ran
-    // through MemoryPool -> Pool -> ThisThreadCache -> ThreadCache across
-    // translation units with nothing inlined; the free-list hit branch is
-    // the whole point of a three-layer cache and must not cost a call.
+    // through MemoryPool -> facade state -> ThisThreadCache -> ThreadCache
+    // across translation units with nothing inlined; the free-list hit branch
+    // is the whole point of a three-layer cache and must not cost a call.
     class ThreadCache {
     public:
         ThreadCache(CentralCache & central, PoolStats & stats)
@@ -34,7 +38,8 @@ namespace mgkl {
                 size = kAlignment;
             }
 
-            const size_t size_class = SizeClasses().ClassOf(size);
+            const ClassConfigRead config;
+            const size_t size_class = config.ClassOf(size);
             if (size_class == SizeClassTable::kNoClass) {
                 void * big = central_.AllocateLarge(size);
                 assert(big == nullptr ||
@@ -57,7 +62,7 @@ namespace mgkl {
             return AllocateSlow(size_class, size);
         }
 
-        // Used by Pool, which already resolved pointer -> span -> class.
+        // Used by the facade, which already resolved pointer -> span -> class.
         void DeallocateSpan(void * p, size_t size_class) {
             if (QuarantineClaim(p)) {
                 AbortDoubleFree(p);
@@ -75,7 +80,8 @@ namespace mgkl {
         }
 
         void Deallocate(void * p, size_t size) {
-            const size_t size_class = SizeClasses().ClassOf(size);
+            const ClassConfigRead config;
+            const size_t size_class = config.ClassOf(size);
             if (size_class == SizeClassTable::kNoClass) {
                 DeallocateLarge(p);
                 return;
@@ -88,6 +94,11 @@ namespace mgkl {
                 AbortDoubleFree(p);
             }
             central_.DeallocateLarge(p);
+        }
+
+        // Clears quarantine state for a pointer handed out by an aligned path.
+        void ForgetQuarantine(void * p) {
+            QuarantineDrop(p);
         }
 
     private:
@@ -160,4 +171,4 @@ namespace mgkl {
 } // namespace mgkl
 
 
-#endif  // MGKL_MEMPOOL_CACHE_THREAD_CACHE_H_
+#endif  // MGKL_MEMPOOL_DETAIL_THREAD_CACHE_H_

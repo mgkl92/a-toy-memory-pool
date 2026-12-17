@@ -12,20 +12,21 @@ be made, tested, and falsified in minutes.
 ## Architecture
 
 ```text
-MemoryPool (public facade, include/MemoryPool.hpp)
+MemoryPool (public facade, include/mgkl_mempool/memory_pool.h)
    |
-Pool           owns: PageMap -> PageCache -> CentralCache, thread registry
+Process-wide   owns: PageMap -> PageCache -> CentralCache, one ThreadCache
+allocator state |    per thread via a TLS slot (memory_pool.cc)
    |
 ThreadCache    per-thread, lock-free. 76 size classes, intrusive LIFO free
-   |             lists, double-free quarantine, last-pool fast path.
+   |             lists, double-free quarantine.
 CentralCache   per-class spinlock. Spans are carved into objects here;
    |             fully-free spans return to the page cache.
 PageCache      free-span cache sharded into 17 size buckets, munmap trim
    |             above an 8 MiB idle ceiling, span records from a slab.
 PageMap        three-level 4096-fanout radix table, lock-free reads
                 (release/acquire), writers hold a mutex.
-MetadataSlab   fixed-record allocator over anonymous mappings; no operator
-                new anywhere in src/.
+MetadataSlab   fixed-record allocator over anonymous mappings for span,
+                radix-node, and stats metadata.
 ```
 
 Key invariants:
@@ -34,14 +35,15 @@ Key invariants:
   the page map is the single reverse index. No duplicated sources of truth.
 - Lock order is Central spinlock -> PageCache bucket -> PageMap mutex ->
   MetadataSlab mutex; one-way, verified under TSan.
-- A span returns to the page cache only when `freeCount == slots`.
-- A pool that has served allocations must not be destroyed (thread-local
-  caches outlive stack pools); the default pool lives for the process.
+- A span returns to the page cache only when `free_count == object_count`.
+- Process-wide allocator state lives until process exit; each thread's
+  cache flushes cached objects at thread exit.
 
 ## Public contract
 
-`include/MemoryPool.hpp` — `Allocate(size)`, `Deallocate(ptr)` (no size
-argument), `ReleaseFreeMemory()`.
+`include/mgkl_mempool/memory_pool.h` — `Allocate(size)`, `Deallocate(ptr)` (no
+size argument), `Reallocate(ptr, new_size)`, `AllocateAligned(size, alignment)`,
+`ReleaseFreeMemory()`.
 
 | Situation | Behavior |
 |---|---|
@@ -55,7 +57,7 @@ argument), `ReleaseFreeMemory()`.
 ## Build, knobs, tests
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMEMPOOL_BUILD_TESTS=ON -DMEMPOOL_BUILD_BENCH=ON
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMGKL_MEMPOOL_BUILD_TESTS=ON -DMGKL_MEMPOOL_BUILD_BENCH=ON
 cmake --build build -j && ctest --test-dir build
 ```
 
@@ -63,22 +65,22 @@ Compile-time knobs (cache variables, all default ON):
 
 | Knob | Effect |
 |---|---|
-| `MEMPOOL_STATS=0` | all activity counters compile out; hot paths issue no atomics. This is the production shape. |
-| `MEMPOOL_QUARANTINE=0` | double-free detection compiles out |
-| `MEMPOOL_TABLE_SRC=<file.cpp>` | replaces the size-class ladder with a generated one |
-| `MEMPOOL_BUILD_BENCH/MIMALLOC/JEMALLOC` | benchmark and its fetched backends (mimalloc v2.1.7, jemalloc 5.3.0) |
+| `MGKL_MEMPOOL_STATS=0` | all activity counters compile out; hot paths issue no atomics. This is the production shape. |
+| `MGKL_MEMPOOL_QUARANTINE=0` | double-free detection compiles out |
+| `MGKL_MEMPOOL_TABLE_SRC=<file.cpp>` | replaces the size-class ladder with a generated one |
+| `MGKL_MEMPOOL_BUILD_BENCH`, `MGKL_MEMPOOL_BENCH_MIMALLOC/JEMALLOC` | benchmark and its fetched backends (mimalloc v2.1.7, jemalloc 5.3.0) |
 
-29 test cases across four suites, run under Debug, Release, ASan+UBSan, and
+40 test cases across seven suites, run under Debug, Release, ASan+UBSan, and
 TSan; sources also compile under `-Wall -Wextra -Werror`. Death tests
 (double-free abort, OOM survival) run inside forked children.
 
 ## The tuning workflow
 
 ```text
-tuning build (MEMPOOL_STATS=1)
+tuning build (MGKL_MEMPOOL_STATS=1)
   -> workload_demo spiky 4 50000 /tmp/run.txt        # public API only
   -> pool_tune /tmp/run.txt --emit-table /tmp/gen.cpp # standalone analyzer
-  -> cmake -DMEMPOOL_TABLE_SRC=/tmp/gen.cpp           # production build
+  -> cmake -DMGKL_MEMPOOL_TABLE_SRC=/tmp/gen.cpp      # production build
 ```
 
 `pool_tune` needs nothing but the versioned dump file: counters arrive with
@@ -90,6 +92,45 @@ advice. Verified end to end: a 24,100-byte point mass showing 10.8% frag
 drops to 5.7% after the emitted table inserts a 25,560-byte class, with the
 old class going idle. An emission with no suggestions diffs class-for-class
 against the default ladder — the guard that caught a policy-copy drift bug.
+
+## Runtime size-class reconfiguration (experimental)
+
+`config/runtime_class_config.*` publishes immutable configuration snapshots through
+one atomic pointer. Each class id owns a stable descriptor (size/batch/ceiling/pages);
+inserting, replacing, or removing an active class creates a new snapshot while old
+descriptors remain valid for existing spans and per-thread caches. Hot lookups keep
+the old table shape; the allocate-path lookup pins the snapshot through a per-thread
+hazard pointer, while the free path reads the stable descriptor array directly.
+
+`config/adaptive_class_policy.*` samples `StatsSnapshot` deltas per window:
+hot classes with high internal waste insert a derived class at the average request
+size, and policy-owned dynamic classes that go cold for consecutive windows are
+removed from the active mapping (their descriptors remain valid). The demo accepts
+an optional thread count:
+
+```sh
+runtime_adapt_demo static 120000 1
+runtime_adapt_demo adaptive 120000 1
+runtime_adapt_demo adaptive 120000 4
+```
+
+Phased workload (12000 B -> 24100 B -> 12000 B, 120k ops/phase, `STATS=1`):
+single-thread static ladder leaves 11.52% internal waste; adaptive inserts 12000
+and 24104, removes the stale dynamic class after each phase change, and drops
+waste to 0.49%. With 4 threads the same adaptive
+policy drops waste to 1.93% (vs 11.52% static); timing stays in the same run-to-run
+noise range, policy decisions total ~0.14 ms, active classes stay bounded at
+76 -> 77, and RSS in the tiny demo process grows by roughly 0.25-0.9 MiB.
+`RuntimeClassConfig::SnapshotCount/RemainingSnapshots/RemainingClassSlots` expose
+the bounded configuration resources. Snapshots are reused through per-thread
+hazard pointers; retired class slots are reused after live spans, snapshot pins,
+and cached objects drain (and their stats are reset). If every relevant slot is
+pinned/active at once, reconfiguration fails gracefully without corrupting the
+active snapshot. The hazard pin is paid only on the allocate-path lookup (the
+free path reads the stable descriptor array directly); the `ClassOf`
+microbenchmark moved from ~5.8 ns to ~11 ns, i.e. ~5 ns per allocation lookup.
+This is a prototype result on a synthetic phase-shift workload, not a general
+allocator claim.
 
 ## Benchmarks
 
@@ -165,13 +206,13 @@ build are different products (each number is an interleaved A/B median from
 the commit it names):
 
 ```text
-tuning shape (MEMPOOL_STATS=1), 1T / 4T small64:
+tuning shape (MGKL_MEMPOOL_STATS=1), 1T / 4T small64:
 12.6 /  6.1  baseline: locked pagemap, linear-scan quarantine, global atomics
 18.8 /   10  lock-free radix pagemap, O(1) buckets      (fdf9283, 9c38ec7)
 19.8 /  61.8 thread-local counters                       (94bab57)
 19.8 /  76  inline fast paths                            (8b20eff)
 
-production shape (MEMPOOL_STATS=0, quarantine kept), 1T / 4T small64:
+production shape (MGKL_MEMPOOL_STATS=0, quarantine kept), 1T / 4T small64:
 31.5 /    -  same code, counters compiled out
    - /    -  page cache sharding: mixed/churn/large 4T +7-16%      (8a02672)
 48.2 / ~130  link-time table + last-thread-cache                   (3710a72)
@@ -198,8 +239,7 @@ production shape (MEMPOOL_STATS=0, quarantine kept), 1T / 4T small64:
 ```text
 include/mgkl_mempool/memory_pool.h   the ONLY public contract
 src/
-    pool.h/.cc                       assembly: owns the four layers
-    memory_pool.cc                   facade implementation
+    memory_pool.cc                   facade + process-wide state + TLS cache slot
     detail/                          allocation chain, no stability promise
         thread_cache.*               lock-free objects, quarantine
         central_cache.*              per-class span carving
@@ -207,9 +247,11 @@ src/
         page_map.*                   radix page -> span index
     base/                            shared stable primitives
         common.h span.h stats.h metadata_slab.*
-    config/                          policy with a build-time seam
+    config/                          policy with build-time + runtime seams
         size_class_table.* size_class_ladder.h size_class_table_default.cc
-tests/   bench/   tools/             gtest suite, cross-allocator bench, tune CLI
+        runtime_class_config.* adaptive_class_policy.*
+tests/   bench/   tools/             gtest suite, cross-allocator bench, tune CLI,
+                                     runtime_adapt_demo A/B prototype
 ```
 
 Directory boundaries encode visibility tiers (public / internal assembly /
@@ -235,7 +277,13 @@ kept as-is per the guide's "existing code" exception.
 - Same-size large-object contention survives size sharding (all spans land
   in one bucket); a thread-local span stash would be the next architectural
   step, not measured yet.
-- Double-free detection covers the same thread within a 32-bucket window.
+- `PageMap::SetRange` preflights leaf allocation and rolls back by leaving slots
+  untouched on OOM; empty radix nodes may remain allocated.
+- Double-free detection covers the same thread within a 32-slot window.
 - Linux-only (mmap/anonymous pages); page size assumed 4 KiB.
-- No `realloc`, no aligned-alloc API, no custom pool instantiation through
-  the public header (internal `Pool` exists and is what tests use).
+- Single process-wide allocator instance.
+- Runtime class configuration is experimental and bounded to 32 snapshot slots
+  and 128 class slots; old snapshots are recycled through hazard pointers, and
+  retired class slots are reused after their live spans, snapshot pins, and
+  cached objects drain (with old class stats reset). Reconfiguration still fails
+  gracefully if every snapshot or class slot is pinned/active at once.

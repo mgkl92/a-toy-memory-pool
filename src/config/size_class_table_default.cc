@@ -1,8 +1,5 @@
-// Default ladder: the tcmalloc-style geometric progression, step =
-// max(8, round8(size/8)), pinned at kMaxBytes, with per-class policy
-// derived from Common.hpp helpers. Replace at build time by passing
-// -DMEMPOOL_TABLE_SRC=/path/to/custom.cpp compiling against
-// SizeClassLadder.hpp; this file must then be excluded from the target.
+// Default ladder: tcmalloc-style geometric progression with step = max(8, round8(size / 8)), pinned at kMaxBytes.
+// Replace at build time with -DMGKL_MEMPOOL_TABLE_SRC=<file> defining ActiveLadder(); this default source is then excluded.
 
 #include "config/size_class_ladder.h"
 
